@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.1.3
+
+- Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names.
+
 ## 0.1.2
 
 - Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window.

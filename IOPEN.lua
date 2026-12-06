@@ -14,9 +14,9 @@
 -- from Disenchant Helper) so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.1.2"
+IOPEN.VERSION = "0.1.3"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "middle-click or right-click the golden key minimap button opens a new What's New & About window -- left-click still opens and closes the window."
+IOPEN.WHATSNEW = "Fixed: clicking an item in the window now works -- the buttons were armed with spell numbers instead of spell names."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -441,12 +441,27 @@ end
 --------------------------------------------------------------------------
 local pendingRefresh = false
 
+local DisarmButton -- forward declaration; ArmButton needs it below
+
 local function ArmButton(button, bag, slot, itemID, action)
 	button._bag, button._slot, button._itemID, button._action = bag, slot, itemID, action
 	if action.kind == "spell" then
+		-- The secure "spell" attribute takes the spell NAME, not the
+		-- spell ID: every Forever-proven addon on file passes a name
+		-- (Breakables, Disenchant Helper, Disenchantry, ShatterBar).
+		-- Arming the numeric ID produced a button that silently did
+		-- nothing -- the v0.1.2 bug Jason reported (rows listed with
+		-- prices, clicks dead).
+		local spellName = SpellName(action.spell)
+		if not spellName then
+			-- No name, no arm: a row that cannot act must not look
+			-- clickable (house rule: if it can be clicked, it works).
+			DisarmButton(button)
+			return false
+		end
 		button:SetAttribute("type", "spell")
 		button:SetAttribute("type1", "spell")
-		button:SetAttribute("spell", action.spell)
+		button:SetAttribute("spell", spellName)
 		button:SetAttribute("item", nil)
 	elseif action.kind == "key" then
 		button:SetAttribute("type", "item")
@@ -462,9 +477,10 @@ local function ArmButton(button, bag, slot, itemID, action)
 	button:SetAttribute("target-bag", bag)
 	button:SetAttribute("target-slot", slot)
 	button:SetAttribute("target-item", bag .. " " .. slot)
+	return true
 end
 
-local function DisarmButton(button)
+DisarmButton = function(button)
 	button:SetAttribute("type", nil)
 	button:SetAttribute("type1", nil)
 	button:SetAttribute("alt-type1", nil)
@@ -598,12 +614,14 @@ local function RefreshWindow()
 				button:ClearAllPoints()
 				button:SetPoint("TOPLEFT", window, "TOPLEFT", 10, y)
 				button:SetPoint("TOPRIGHT", window, "TOPRIGHT", -10, y)
-				ArmButton(button, entry.bag, entry.slot, entry.itemID, entry.action)
+				local armed = ArmButton(button, entry.bag, entry.slot, entry.itemID, entry.action)
 				button._icon:SetTexture(entry.texture or 134400)
 				local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[entry.quality]
-				local hex = color and color.hex or "|cffffffff"
+				-- A row ArmButton refused to arm (no spell name) shows
+				-- greyed, with no action text: it must not look clickable.
+				local hex = armed and (color and color.hex or "|cffffffff") or "|cff808080"
 				local countText = entry.count and entry.count > 1 and (" x" .. entry.count) or ""
-				local right = RowText(entry.itemID, entry.action)
+				local right = armed and RowText(entry.itemID, entry.action) or ""
 				button._label:SetText(hex .. entry.name .. countText .. "|r"
 					.. (right ~= "" and ("   |cffffd100" .. right .. "|r") or ""))
 				button:Show()
@@ -735,6 +753,7 @@ end
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.1.3", "Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names." },
 	{ "0.1.2", "Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window." },
 	{ "0.1.1", "A golden key minimap button opens and closes the window — drag it around the minimap edge to move it, and untick 'Show the minimap button' in the window's options to hide it; /iopen works either way. A small options strip sits at the bottom of the window: the 'Show the minimap button' tick, and a button that steps the bag-click modifier through Alt, Ctrl, Shift and Ctrl+Alt." },
 	{ "0.1.0", "First build: one window with three sections — Disenchant, Lockboxes, Comprehension scrolls — listing the matching items in your bags. A plain left click on a row processes that item, one click, one item, with its average auction price beside it; disenchant rows also show the expected disenchant value where verified yield data exists. Alt-click does the same straight from your normal bags. Safety: every click re-checks the bag slot before it fires, crafted wands are never offered, and nothing arms during combat." },
@@ -1041,7 +1060,10 @@ local function ArmOverlay(bag, slot, itemID, action)
 	ArmButton(overlay, bag, slot, itemID, action)
 	-- ArmButton sets the plain type1; the overlay fires on the modified
 	-- click instead, so move the action onto the modifier attribute.
+	-- If ArmButton disarmed instead (no spell name), type1 is nil and
+	-- there is nothing to move: leave the overlay unarmed.
 	local kind = overlay:GetAttribute("type1")
+	if not kind then return end
 	overlay:SetAttribute("type", nil)
 	overlay:SetAttribute("type1", nil)
 	overlay:SetAttribute(prefix .. "type1", kind)
