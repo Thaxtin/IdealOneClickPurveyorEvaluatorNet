@@ -1,0 +1,6 @@
+package-as: IOPEN
+
+manual-changelog: CHANGELOG.md
+
+ignore:
+    - .github

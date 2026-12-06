@@ -1,0 +1,20 @@
+# Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
+
+## 0.1.2
+
+- Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window.
+
+## 0.1.1
+
+- A golden key minimap button opens and closes the window — drag it around the minimap edge to move it, and untick "Show the minimap button" in the window's options to hide it; /iopen works either way.
+- A small options strip now sits at the bottom of the window: the "Show the minimap button" tick, and a button that steps the bag-click modifier through Alt, Ctrl, Shift and Ctrl+Alt (the same choice as the /iopen slash commands).
+
+## 0.1.0 — first build
+
+- One window with three sections — Disenchant, Lockboxes, Comprehension scrolls — listing the matching items in your bags. A plain left click on a row processes that item: one click, one item.
+- Each item shows one comparison number: its average auction price from Auctionator (an optional extra — without Auctionator the vendor price is used instead).
+- Disenchant rows also show the expected value of what the disenchant yields, from verified yield tables, including Forever's rule for uncommon weapons at item level 21–30. Items with no verified yield data show no value rather than a guess.
+- Lockbox rows show the unopened box's price and the lockpicking skill needed; rogues pick the lock, and skeleton keys or a Scroll of Khadgar's Unlocking in your bags are used automatically if you can't pick it. A picked box's next click opens it.
+- Scroll rows show the undecoded scroll's price and its Comprehension tier.
+- Alt-click (changeable to Ctrl, Shift or Ctrl+Alt with /iopen) does the same thing straight from your normal bags.
+- Safety: every click re-checks the bag slot before it fires, crafted wands are never offered, and nothing arms during combat.
