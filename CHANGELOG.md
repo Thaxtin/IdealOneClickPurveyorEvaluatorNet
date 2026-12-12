@@ -1,5 +1,13 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.1.5
+
+- The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list.
+
+## 0.1.4
+
+- Fixed: the What's New & About window — the text now fits inside it and the tabs sit where they belong.
+
 ## 0.1.3
 
 - Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names.

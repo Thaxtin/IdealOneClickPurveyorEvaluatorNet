@@ -2,8 +2,8 @@
 ## Title: Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 ## Notes: One window for disenchanting, lockboxes and Comprehension scrolls in WoW Forever -- click an item to process it, with its average auction price beside it. /iopen
 ## Author: Thaxtin
-## Version: 0.1.3
-## IconTexture: Interface\Icons\INV_Misc_Key_04
+## Version: 0.1.5
+## IconTexture: Interface\AddOns\IOPEN\IdealMark
 ## SavedVariables: IOPENDB
 ## OptionalDeps: Auctionator
 Data.lua

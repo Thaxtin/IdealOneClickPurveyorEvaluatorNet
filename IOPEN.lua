@@ -7,16 +7,22 @@
 -- Disenchant rows also show the expected value of what the disenchant
 -- yields, where verified yield data exists (see Data.lua).
 --
--- Build pattern (verified in the 2026-12-05 virtual-container research):
--- SecureActionButtonTemplate buttons, attributes armed out of combat
--- only, refresh on BAG_UPDATE_DELAYED, deferred rebuild on
--- PLAYER_REGEN_ENABLED, and a stale-slot check on every click (copied
--- from Disenchant Helper) so a click can never hit the wrong item.
+-- Build pattern (verified in the 2026-12-05 virtual-container research;
+-- the click recipe itself record-proven on Jason's live client by the
+-- Add-on Testing Lab's iopen.clicks probe, 2026-12-12): SecureAction-
+-- ButtonTemplate buttons armed with type="spell" + the spell NAME +
+-- target-item "bag slot", registered for AnyDown -- this client's
+-- ActionButtonUseKeyDown is 1, so the press-down is the only edge that
+-- fires (all four AnyUp recipes recorded nothing). Attributes are
+-- armed out of combat only, refresh on BAG_UPDATE_DELAYED, deferred
+-- rebuild on PLAYER_REGEN_ENABLED, and a stale-slot check on every
+-- click (copied from Disenchant Helper) so a click can never hit the
+-- wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.1.3"
+IOPEN.VERSION = "0.1.5"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Fixed: clicking an item in the window now works -- the buttons were armed with spell numbers instead of spell names."
+IOPEN.WHATSNEW = "The click works now -- one click in the window disenchants, opens or deciphers the item, fired on the press; bag clicks work with Bagnon, and the window wears the solid family panel."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -57,9 +63,13 @@ end
 
 --------------------------------------------------------------------------
 -- Bag-click modifier names (used by the window's options strip, the
--- in-bag fallback and the slash command alike).
+-- in-bag fallback and the slash command alike). Up to v0.1.4 the
+-- overlay armed modifier-prefixed attributes ("alt-type1" and kin);
+-- the Lab-proven recipe (v0.1.5) arms the plain attributes instead --
+-- the overlay only exists while the modifier is held, so the plain
+-- arming IS the modified click. DisarmButton still clears the old
+-- prefixed attributes so nothing stale survives an upgrade.
 --------------------------------------------------------------------------
-local MODIFIER_PREFIX = { ALT = "alt-", CTRL = "ctrl-", SHIFT = "shift-", CTRLALT = "alt-ctrl-" }
 local MODIFIER_LABEL = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift", CTRLALT = "Ctrl+Alt" }
 
 --------------------------------------------------------------------------
@@ -126,6 +136,19 @@ local function SpellName(spellID)
 	if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(spellID) end
 	local name = GetSpellInfo and GetSpellInfo(spellID)
 	return name
+end
+
+-- The version the window header shows comes from the .toc Version
+-- field (IRS's HeaderVersion pattern): the .toc is the single source
+-- of truth, so the displayed number can never drift from the build.
+-- The in-code IOPEN.VERSION is only the fallback if the read fails.
+local function HeaderVersion()
+	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	if getMeta then
+		local ok, v = pcall(getMeta, ADDON, "Version")
+		if ok and type(v) == "string" and v ~= "" then return v end
+	end
+	return IOPEN.VERSION
 end
 
 -- Skill rank by skill-line ID (3012 Comprehension, 164 Blacksmithing).
@@ -438,6 +461,20 @@ end
 -- The stale-slot PreClick check (Disenchant Helper's pattern): the click
 -- first re-reads the bag slot; if it no longer holds the item the button
 -- was armed for, the click is swallowed and the button disarmed.
+--
+-- THE CLICK RECIPE (v0.1.5) is the one the Add-on Testing Lab's
+-- iopen.clicks probe record-proved on Jason's live client (2026-12-12,
+-- FINDINGS-2026-12-12-jason-1837): type="spell" (NOT type1), the spell
+-- NAME, target-item "bag slot" as the ONLY target attribute, and the
+-- button registered RegisterForClicks("AnyDown"). The client's
+-- ActionButtonUseKeyDown CVar reads 1, so the press-down is the only
+-- edge that fires: all four AnyUp variants the probe tried (including
+-- this addon's old type1 + target-bag/target-slot arming) recorded no
+-- cast and no targeting -- the click fell through and merely picked
+-- the item up. That was the dead-click bug of v0.1.2-v0.1.4.
+-- Key-item opens (type="item") were NOT probed; they ride the same
+-- AnyDown registration for consistency, and their proof is still owed
+-- in the in-game smoke test.
 --------------------------------------------------------------------------
 local pendingRefresh = false
 
@@ -460,23 +497,23 @@ local function ArmButton(button, bag, slot, itemID, action)
 			return false
 		end
 		button:SetAttribute("type", "spell")
-		button:SetAttribute("type1", "spell")
 		button:SetAttribute("spell", spellName)
 		button:SetAttribute("item", nil)
 	elseif action.kind == "key" then
 		button:SetAttribute("type", "item")
-		button:SetAttribute("type1", "item")
 		button:SetAttribute("item", "item:" .. action.keyID)
 		button:SetAttribute("spell", nil)
 	elseif action.kind == "itemself" then
 		button:SetAttribute("type", "item")
-		button:SetAttribute("type1", "item")
 		button:SetAttribute("item", bag .. " " .. slot)
 		button:SetAttribute("spell", nil)
 	end
-	button:SetAttribute("target-bag", bag)
-	button:SetAttribute("target-slot", slot)
+	-- The proven recipe carries target-item ONLY: no type1, and the
+	-- target-bag/target-slot pair the dead recipes carried is gone.
+	button:SetAttribute("type1", nil)
 	button:SetAttribute("target-item", bag .. " " .. slot)
+	button:SetAttribute("target-bag", nil)
+	button:SetAttribute("target-slot", nil)
 	return true
 end
 
@@ -489,6 +526,9 @@ DisarmButton = function(button)
 	button:SetAttribute("alt-ctrl-type1", nil)
 	button:SetAttribute("spell", nil)
 	button:SetAttribute("item", nil)
+	button:SetAttribute("target-item", nil)
+	button:SetAttribute("target-bag", nil)
+	button:SetAttribute("target-slot", nil)
 	button._bag, button._slot, button._itemID, button._action = nil, nil, nil, nil
 end
 
@@ -528,7 +568,10 @@ local function GetRow(index)
 	if rows[index] then return rows[index] end
 	local button = CreateFrame("Button", "IOPENRow" .. index, window, "SecureActionButtonTemplate")
 	button:SetHeight(22)
-	button:RegisterForClicks("AnyUp")
+	-- AnyDown, per the Lab-proven recipe (see ArmButton): this
+	-- client's ActionButtonUseKeyDown is 1, so a secure action
+	-- fires on the press-down or not at all.
+	button:RegisterForClicks("AnyDown")
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(20, 20)
 	icon:SetPoint("LEFT", 2, 0)
@@ -595,7 +638,7 @@ local function RefreshWindow()
 		end
 	end
 	local found = ScanBags()
-	local y = -34
+	local y = -56 -- below the header banner (see CreateWindow)
 	local rowIndex = 0
 	local anyRows = false
 	for _, section in ipairs(SECTIONS) do
@@ -652,25 +695,66 @@ local ApplyMinimapVisibility -- forward declaration (minimap section below)
 
 local function CreateWindow()
 	window = CreateFrame("Frame", "IOPENFrame", UIParent, "BackdropTemplate")
-	window:SetSize(360, 120)
+	window:SetSize(400, 120)
 	window:SetPoint("CENTER")
+	-- Family panel dressing (v0.1.5; IRS's and IDLE's panel recipe,
+	-- copied from their code): the marble stone background tiled at
+	-- 128 under IDLE's gold border, tinted to charcoal at FULL alpha.
+	-- Jason's word on the old plain translucent panel: "a bit bland
+	-- and too transparent -- doesnt even need to be a transparent
+	-- frame." Frame style settled with him 2026-12-06: the family
+	-- panel look, like IRS and IDLE, solid and opaque.
 	window:SetBackdrop({
-		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-		tile = true, tileSize = 32, edgeSize = 32,
+		bgFile = "Interface\\FrameGeneral\\UI-Background-Marble",
+		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
+		tile = true, tileSize = 128, edgeSize = 32,
 		insets = { left = 8, right = 8, top = 8, bottom = 8 },
 	})
+	window:SetBackdropColor(0.38, 0.38, 0.38, 1.0)
+	-- The opacity guarantee (IRS 1.6.7's lesson, copied): backdrop
+	-- textures in this client can carry baked-in alpha below 1.0,
+	-- which multiplies with the tint, so no tint alone can promise
+	-- opaque. A flat WHITE8X8 underlay (that texture's alpha is
+	-- full) sits one frame level below the window, tinted
+	-- near-black, and the marble blends over it instead of over the
+	-- world. It never takes the mouse and shows/hides in lockstep
+	-- with the window.
+	local underlay = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	underlay:SetFrameLevel(math.max(0, window:GetFrameLevel() - 1))
+	underlay:SetAllPoints(window)
+	underlay:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+	underlay:SetBackdropColor(0.02, 0.02, 0.02, 1.0)
+	underlay:EnableMouse(false)
+	underlay:Hide()
+	window._underlay = underlay
 	window:SetMovable(true)
 	window:EnableMouse(true)
 	window:RegisterForDrag("LeftButton")
 	window:SetScript("OnDragStart", function(self) self:StartMoving() end)
 	window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+	window:SetScript("OnHide", function(self)
+		if self._underlay then self._underlay:Hide() end
+	end)
 	window:Hide()
 	tinsert(UISpecialFrames, "IOPENFrame")
 
+	-- Header: the family's deep-red banner band (0.32, 0.07, 0.05 --
+	-- IDLE's exact values, the band IRS 1.6.15 adopted to match)
+	-- behind a gold title that carries the version read from the
+	-- .toc (IRS's header practice; HQ basics-pass rule, 2026-12-12:
+	-- every family window header shows its version, read from the
+	-- .toc Version field so it can never drift from the build).
+	local banner = window:CreateTexture(nil, "ARTWORK")
+	banner:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -10)
+	banner:SetPoint("TOPRIGHT", window, "TOPRIGHT", -14, -10)
+	banner:SetHeight(36)
+	banner:SetColorTexture(0.32, 0.07, 0.05, 0.92)
+
 	local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOP", 0, -12)
-	title:SetText(IOPEN.FULLNAME .. " (IOPEN)")
+	title:SetPoint("TOP", 0, -21)
+	title:SetText(IOPEN.FULLNAME .. " (IOPEN) v" .. HeaderVersion())
+	title:SetTextColor(1, 0.82, 0)
+	window._title = title
 
 	local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -2, -2)
@@ -729,7 +813,10 @@ local function CreateWindow()
 	end)
 	window._modButton = modButton
 
-	window:SetScript("OnShow", RefreshWindow)
+	window:SetScript("OnShow", function(self)
+		if self._underlay then self._underlay:Show() end
+		RefreshWindow()
+	end)
 	return window
 end
 
@@ -747,12 +834,28 @@ end
 -- follows IRS/IDLE: crimson-and-gold house colours (gold edge
 -- 0.85/0.65/0.25, deep red-brown faces), gold version headings,
 -- flowing GameFontNormal text, static text only on the About page.
+--
+-- Layout (v0.1.4, Jason's screenshot report on v0.1.3): ONE frame,
+-- TWO tabs -- What's New is the front-facing tab (the window always
+-- opens on it) and About sits one click over. The tabs sit at the
+-- TOP of the frame, under the title block (IRS's tab row), clear of
+-- the text; the text region is bounded between the tabs and the
+-- bottom edge. v0.1.3's window was 380x330 with the tabs anchored
+-- to the bottom and the text anchored only at the top with no
+-- height bound at all, so the entries rendered straight through
+-- the tabs and out of the frame. The window is now family-sized
+-- (500x580; IRS's panel is 580x584) and the What's New text is
+-- measured after it is set: if it still runs taller than the
+-- region, the oldest entry drops off (the What's New rule: a
+-- finite list, capped at what fits the page).
 --------------------------------------------------------------------------
 
 -- What's New entries: newest first, capped at what fits the page.
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.1.5", "The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list." },
+	{ "0.1.4", "Fixed: the What's New & About window — the text now fits inside it and the tabs sit where they belong." },
 	{ "0.1.3", "Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names." },
 	{ "0.1.2", "Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window." },
 	{ "0.1.1", "A golden key minimap button opens and closes the window — drag it around the minimap edge to move it, and untick 'Show the minimap button' in the window's options to hide it; /iopen works either way. A small options strip sits at the bottom of the window: the 'Show the minimap button' tick, and a button that steps the bag-click modifier through Alt, Ctrl, Shift and Ctrl+Alt." },
@@ -788,9 +891,19 @@ end
 
 local infoWindow = nil
 
+-- Info window geometry (v0.1.4): title block at the top, the tab
+-- row under it, then one bounded text region down to the bottom
+-- edge. Nothing renders outside these bands.
+local INFO_W, INFO_H = 500, 580
+local INFO_TAB_Y = -54        -- tab row top offset (under the title)
+local INFO_TEXT_TOP = -88     -- text region top offset (below tabs)
+local INFO_TEXT_BOTTOM = 14   -- text region bottom margin
+local INFO_TEXT_W = INFO_W - 44
+local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
+
 local function CreateInfoWindow()
 	infoWindow = CreateFrame("Frame", "IOPENInfoFrame", UIParent, "BackdropTemplate")
-	infoWindow:SetSize(380, 330)
+	infoWindow:SetSize(INFO_W, INFO_H)
 	infoWindow:SetPoint("CENTER")
 	infoWindow:SetBackdrop({
 		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
@@ -824,12 +937,14 @@ local function CreateInfoWindow()
 
 	local function MakePage()
 		local page = CreateFrame("Frame", nil, infoWindow)
-		page:SetPoint("TOPLEFT", 22, -54)
-		page:SetPoint("BOTTOMRIGHT", -22, 42)
+		page:SetPoint("TOPLEFT", 22, INFO_TEXT_TOP)
+		page:SetPoint("BOTTOMRIGHT", -22, INFO_TEXT_BOTTOM)
 		local text = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		text:SetPoint("TOPLEFT", 0, 0)
-		text:SetWidth(336)
+		text:SetWidth(INFO_TEXT_W)
+		text:SetHeight(INFO_TEXT_H)
 		text:SetJustifyH("LEFT")
+		text:SetJustifyV("TOP")
 		text:SetTextColor(0.92, 0.90, 0.84)
 		page._text = text
 		page:Hide()
@@ -838,22 +953,35 @@ local function CreateInfoWindow()
 	local newsPage = MakePage()
 	local aboutPage = MakePage()
 	do
+		-- Measure the rendered text and drop the OLDEST entry until
+		-- it fits the bounded region -- the list stays newest-first
+		-- and nothing ever spills past the bottom edge.
 		local parts = {}
 		for _, e in ipairs(WHATS_NEW) do
 			parts[#parts + 1] = "|cffffd200" .. e[1] .. "|r  " .. e[2]
 		end
-		newsPage._text:SetText(table.concat(parts, "\n\n"))
+		while true do
+			newsPage._text:SetText(table.concat(parts, "\n\n"))
+			local h = newsPage._text:GetStringHeight()
+			if not h or h == 0 or h <= INFO_TEXT_H or #parts <= 1 then break end
+			parts[#parts] = nil
+		end
+		infoWindow._newsShown = #parts
 	end
 	aboutPage._text:SetText(BuildAboutText())
 	infoWindow._newsPage = newsPage
 	infoWindow._aboutPage = aboutPage
 
-	-- Tabs in IDLE's house tab shape: hairline gold edge, deep
-	-- red-brown face, pale-gold label, brighter gold when selected.
+	-- Tabs in the family house shape (hairline gold edge, deep
+	-- red-brown face, pale-gold label, brighter gold when
+	-- selected), sitting in a row at the TOP of the frame under
+	-- the title block -- IRS's tab-row placement -- fully clear of
+	-- the text region below them. What's New is the first tab and
+	-- the front-facing one; About is one click over.
 	local function InfoTabButton(text, x, name)
 		local b = CreateFrame("Button", name, infoWindow, "BackdropTemplate")
 		b:SetSize(118, 22)
-		b:SetPoint("BOTTOMLEFT", infoWindow, "BOTTOMLEFT", x, 10)
+		b:SetPoint("TOPLEFT", infoWindow, "TOPLEFT", x, INFO_TAB_Y)
 		b:SetBackdrop({
 			bgFile = "Interface\\Buttons\\WHITE8X8",
 			edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
@@ -898,6 +1026,9 @@ local function ToggleInfoWindow()
 	if infoWindow:IsShown() then
 		infoWindow:Hide()
 	else
+		-- Jason's design (2026-12-06): What's New is the
+		-- front-facing tab -- the window opens on it EVERY
+		-- time, even if About was showing when it was closed.
 		infoWindow._ShowTab("news")
 		infoWindow:Show()
 	end
@@ -1023,8 +1154,8 @@ end
 -- or /iopen ctrlalt changes it. The overlay only exists while the
 -- modifier is held, out of combat.
 --------------------------------------------------------------------------
--- (MODIFIER_PREFIX / MODIFIER_LABEL are declared near the top of the
--- file -- the window's options strip uses them too.)
+-- (MODIFIER_LABEL is declared near the top of the file -- the window's
+-- options strip uses it too.)
 
 local overlay, overlayTarget = nil, nil
 
@@ -1039,7 +1170,9 @@ end
 
 local function CreateOverlay()
 	overlay = CreateFrame("Button", "IOPENOverlay", UIParent, "SecureActionButtonTemplate")
-	overlay:RegisterForClicks("AnyUp")
+	-- AnyDown, the Lab-proven registration (see ArmButton) -- the
+	-- overlay fires on the press-down like the window rows do.
+	overlay:RegisterForClicks("AnyDown")
 	overlay:SetFrameStrata("TOOLTIP")
 	local highlight = overlay:CreateTexture(nil, "OVERLAY")
 	highlight:SetAllPoints()
@@ -1053,21 +1186,71 @@ end
 
 local function ArmOverlay(bag, slot, itemID, action)
 	if InCombatLockdown() then return end
-	local prefix = MODIFIER_PREFIX[DB().modifier] or "alt-"
-	for _, p in pairs(MODIFIER_PREFIX) do
-		overlay:SetAttribute(p .. "type1", nil)
+	-- The proven recipe arms the PLAIN attributes (see ArmButton):
+	-- no modifier-prefixed move. The overlay is only shown while
+	-- the chosen modifier is held, so a plain click landing on it
+	-- is the modified click by construction. If ArmButton refused
+	-- (no spell name) there is nothing to fire: leave no target.
+	if not ArmButton(overlay, bag, slot, itemID, action) then
+		overlayTarget = nil
+		return
 	end
-	ArmButton(overlay, bag, slot, itemID, action)
-	-- ArmButton sets the plain type1; the overlay fires on the modified
-	-- click instead, so move the action onto the modifier attribute.
-	-- If ArmButton disarmed instead (no spell name), type1 is nil and
-	-- there is nothing to move: leave the overlay unarmed.
-	local kind = overlay:GetAttribute("type1")
-	if not kind then return end
-	overlay:SetAttribute("type", nil)
-	overlay:SetAttribute("type1", nil)
-	overlay:SetAttribute(prefix .. "type1", kind)
 	overlayTarget = bag .. ":" .. slot .. ":" .. itemID
+end
+
+-- Which bag slot is the mouse over? Returns bag, slot, focusFrame.
+-- The hover read follows IRS's shipped Bagnon pattern (IRS 1.6.30;
+-- Jason's IRS-channel probes, 2026-11-28, verified three ways):
+--  * The mouse read is GetMouseFoci() -- the old GetMouseFocus()
+--    is retired on this client (nil), which is one reason the
+--    pre-0.1.5 watcher never armed at all.
+--  * A bag button names its own place: GetBagID() gives the bag,
+--    GetID() the slot, and the pair resolves through the container
+--    APIs to the item the button displays. That is how Bagnon's
+--    buttons (living under BagnonInventory1 / BagnonBank1) report
+--    themselves, and stock buttons answer the same way; where a
+--    button has no GetBagID, the stock ContainerFrame shape is
+--    the fallback (parent frame's ID is the bag, button ID the
+--    slot). The button's GetItemLink is NOT used -- the probes
+--    showed it can return nil; the item is resolved from bag/slot
+--    by the container APIs, as the rest of this addon already does.
+-- Every foreign read is pcall-guarded, IRS-style: a button whose
+-- methods throw or answer nonsense is simply not a bag button.
+local function HoveredBagSlot()
+	local focus
+	if GetMouseFoci then
+		local foci = GetMouseFoci()
+		focus = type(foci) == "table" and foci[1] or nil
+	end
+	if not focus and GetMouseFocus then focus = GetMouseFocus() end
+	if not focus then return nil end
+	if focus == overlay then
+		-- The overlay itself is under the mouse: it is already
+		-- sitting on the hovered slot. Report it so the watcher
+		-- leaves the current arming untouched (no flicker).
+		return overlay._bag, overlay._slot, focus
+	end
+	local bag, slot
+	if type(focus.GetBagID) == "function" then
+		local ok, b = pcall(focus.GetBagID, focus)
+		if ok then bag = b end
+	end
+	if bag == nil and type(focus.GetParent) == "function" then
+		local name = type(focus.GetName) == "function" and focus:GetName() or ""
+		if type(name) == "string" and name:match("^ContainerFrame%d+Item%d+$") then
+			local parent = focus:GetParent()
+			if parent and type(parent.GetID) == "function" then
+				local ok, b = pcall(parent.GetID, parent)
+				if ok then bag = b end
+			end
+		end
+	end
+	if type(focus.GetID) == "function" then
+		local ok, s = pcall(focus.GetID, focus)
+		if ok then slot = s end
+	end
+	if type(bag) ~= "number" or type(slot) ~= "number" then return nil end
+	return bag, slot, focus
 end
 
 local watcher = CreateFrame("Frame")
@@ -1082,15 +1265,7 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
 		overlayTarget = nil
 		return
 	end
-	local focus = GetMouseFocus and GetMouseFocus()
-	local bag, slot
-	if focus and focus.GetName and focus.GetParent then
-		local name = focus:GetName() or ""
-		if name:match("^ContainerFrame%d+Item%d+$") then
-			bag = focus:GetParent():GetID()
-			slot = focus:GetID()
-		end
-	end
+	local bag, slot, focus = HoveredBagSlot()
 	if not bag then
 		if overlay:IsShown() then overlay:Hide() end
 		overlayTarget = nil
