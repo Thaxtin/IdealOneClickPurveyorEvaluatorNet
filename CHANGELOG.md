@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.2.0
+
+- Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before.
+
 ## 0.1.6
 
 - Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags.

@@ -1,13 +1,18 @@
 -- Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
--- One window, three sections -- disenchant items, lockboxes, Comprehension
--- scrolls -- listing what is in your bags right now. A click on a row
--- starts the deed and a click on the item in your bags finishes it
--- (two clicks); holding the chosen modifier and clicking an item in
--- your bags does it in ONE click. Beside each item sits ONE
--- comparison number: its average auction price (Auctionator's mean), with
--- the vendor price as a quiet fallback when there is no auction data.
--- Disenchant rows also show the expected value of what the disenchant
--- yields, where verified yield data exists (see Data.lua).
+-- Bag-item tooltips carry the decision: hover an item in your bags
+-- and IOPEN appends what disenchanting it should yield (the
+-- breakdown, from verified yield tables -- see Data.lua) and what
+-- that is worth on average, set against the item's average auction
+-- price with the better figure lit gold; lockboxes show their
+-- unopened price and the skill they need, scrolls their price and
+-- tier. One window with three tabs gathers the same items in an
+-- At a Glance list (Disenchant / Lockboxes / Comprehension scrolls)
+-- beside What's New and About. A click on a row starts the deed and
+-- a click on the item in your bags finishes it (two clicks);
+-- holding the chosen modifier and clicking an item in your bags
+-- does it in ONE click. Every price is Auctionator's average (the
+-- mean), with the vendor price as a quiet fallback when there is
+-- no auction data -- a value that is not known is never invented.
 --
 -- Build pattern (verified in the 2026-12-05 virtual-container research;
 -- the click recipes record-proven on Jason's live client by the
@@ -28,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.1.6"
+IOPEN.VERSION = "0.2.0"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Bag clicks now work in one click -- hold your chosen modifier and click the item once. The window's rows still take two clicks: click the row, then click the item in your bags."
+IOPEN.WHATSNEW = "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -70,7 +75,8 @@ local function DB()
 end
 
 --------------------------------------------------------------------------
--- Bag-click modifier names (used by the window's options strip, the
+-- Bag-click modifier names (used by the At a Glance cycle button,
+-- the minimap button's tick menu, the bag-tooltip hint line, the
 -- in-bag fallback and the slash command alike). The overlay routes
 -- its click through the MODIFIED type attribute for the chosen
 -- modifier ("alt-type1" and kin) -- Molinari's shape, record-proven
@@ -465,6 +471,154 @@ local function RowTooltip(self)
 end
 
 --------------------------------------------------------------------------
+-- Bag-item tooltip values (v0.2.0): when the item tooltip shows an
+-- item in the player's bags, IOPEN appends its decision lines --
+-- the same numbers the At a Glance rows carry, on the tooltip the
+-- player is already reading. The hook is Molinari's shipped
+-- pattern for this client generation: hooksecurefunc on
+-- GameTooltip:SetBagItem, whose own arguments ARE the bag and
+-- slot, gated to the player's bags (0..NUM_BAG_SLOTS) -- bank,
+-- auction, mail and merchant tooltips never call it with a player
+-- bag, and Bagnon's bag buttons call it exactly like the stock
+-- ones. The item is resolved from bag/slot by this addon's own
+-- container helpers, never from the button (the IRS probe lesson:
+-- a button's GetItemLink can return nil). Row tooltips are left
+-- alone: their owner is a row, and RowTooltip writes its own lines.
+-- Honesty rules are the rows' rules: a value that is not known is
+-- never invented -- the figure, or the whole line, is simply
+-- absent. Auctionator already prints its own disenchant figure on
+-- bag items, worked out on a different basis, so IOPEN's figures
+-- carry their basis in their labels: "(average)" is the mean, the
+-- same basis as every other IOPEN number.
+-- Dedupe: the handler scans the lines already on the tooltip for
+-- IOPEN's hint line before adding anything, so a second hook fire
+-- on the same render adds nothing.
+--------------------------------------------------------------------------
+local TOOLTIP_HINT_VERBS = { "disenchant", "pick the lock", "unlock", "open", "comprehend" }
+
+local function TooltipAlreadyAnnotated(tooltip)
+	local name = tooltip.GetName and tooltip:GetName()
+	if not name then return false end
+	for i = 1, tooltip:NumLines() do
+		local line = _G[name .. "TextLeft" .. i]
+		local text = line and line.GetText and line:GetText()
+		if text then
+			for _, verb in ipairs(TOOLTIP_HINT_VERBS) do
+				if text:find("%-click to " .. verb) then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- Chances and expected counts print plainly: whole numbers bare,
+-- fractions with their fraction (75, 1.5, 99.5).
+local function FormatPlain(value)
+	return string.format("%g", value)
+end
+
+local function AppendBagTooltip(tooltip, bag, slot, itemID)
+	local action = Classify(bag, slot, itemID)
+	if not action then return end
+	if action.section == "disenchant" then
+		local _, quality, ilvl, _, classID = ItemInfo(itemID)
+		-- Forever rares have NO verified yield data (the rule in
+		-- ExpectedDisenchantValue): no breakdown and no total for
+		-- them, only the note -- the classic tables are not theirs
+		-- to borrow.
+		local noVerifiedYield = quality == 3 and itemID >= 200000
+		local outcomes
+		if quality and not noVerifiedYield then
+			outcomes = YieldOutcomes(quality, ilvl, classID)
+		end
+		if outcomes then
+			-- The breakdown, one short line per expected material:
+			-- its chance, its name, its expected count, and its
+			-- average unit price where a price is known.
+			for _, outcome in ipairs(outcomes) do
+				local materialName = ItemInfo(outcome.id)
+				if materialName then
+					local line = FormatPlain(outcome.chance) .. "% " .. materialName
+						.. " x" .. FormatPlain((outcome.min + outcome.max) / 2)
+					local unitPrice = AveragePrice(outcome.id)
+					if unitPrice then
+						line = line .. ", " .. Money(unitPrice) .. " each"
+					end
+					tooltip:AddLine(line, 1, 1, 1)
+				end
+			end
+		end
+		-- The totals: expected disenchant value against the item's
+		-- price, both labelled with their basis, the better figure
+		-- in the family gold. If the disenchant value cannot be
+		-- computed (a material has no price), the totals line
+		-- carries the item's price alone -- never an invented total.
+		local price, isAverage = ComparisonPrice(itemID)
+		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
+		if price and deValue then
+			local auctionText = (isAverage and "Auction (average): " or "Vendor: ") .. Money(price)
+			local deText = "Disenchant (average): ~" .. Money(deValue)
+			if deValue > price then
+				deText = "|cffffd100" .. deText .. "|r"
+			elseif price > deValue then
+				auctionText = "|cffffd100" .. auctionText .. "|r"
+			end
+			tooltip:AddLine(auctionText .. "   " .. deText, 1, 1, 1)
+		elseif price then
+			tooltip:AddLine((isAverage and "Auction (average): " or "Vendor: ") .. Money(price), 1, 1, 1)
+		elseif deValue then
+			tooltip:AddLine("Disenchant (average): ~" .. Money(deValue), 1, 1, 1)
+		end
+		if noVerifiedYield then
+			tooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
+		end
+	elseif action.section == "lockboxes" then
+		local price, isAverage = ComparisonPrice(itemID)
+		if price then
+			tooltip:AddLine((isAverage and "Average auction price (unopened): " or "Vendor price (no auction data): ") .. Money(price), 1, 1, 1)
+		end
+		tooltip:AddLine("Lockpicking skill needed: " .. action.required, 1, 1, 1)
+	elseif action.section == "scrolls" then
+		local price, isAverage = ComparisonPrice(itemID)
+		if price then
+			tooltip:AddLine((isAverage and "Average auction price: " or "Vendor price (no auction data): ") .. Money(price), 1, 1, 1)
+		end
+		tooltip:AddLine("Comprehension tier: " .. action.tier, 1, 1, 1)
+	end
+	-- The hint: the one-click that acts on this item, named with
+	-- the modifier currently chosen (Molinari's tooltip hint shape).
+	local verb
+	if action.section == "disenchant" then
+		verb = "disenchant"
+	elseif action.section == "scrolls" then
+		verb = "comprehend"
+	elseif action.kind == "spell" then
+		verb = "pick the lock"
+	elseif action.kind == "key" then
+		verb = "unlock"
+	else
+		verb = "open"
+	end
+	tooltip:AddLine(MODIFIER_LABEL[DB().modifier] .. "-click to " .. verb, 0.6, 0.6, 0.6)
+	tooltip:Show() -- re-render with the added lines (Molinari's care)
+end
+
+if hooksecurefunc then
+	hooksecurefunc(GameTooltip, "SetBagItem", function(tooltip, bag, slot)
+		if tooltip ~= GameTooltip then return end
+		if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+		if type(bag) ~= "number" or type(slot) ~= "number" then return end
+		if bag < 0 or bag > (NUM_BAG_SLOTS or 4) then return end
+		local owner = tooltip.GetOwner and tooltip:GetOwner()
+		if owner and owner._iopenRow then return end
+		if TooltipAlreadyAnnotated(tooltip) then return end
+		local itemID = ItemIDFromLink(BagItemLink(bag, slot))
+		if not itemID then return end
+		AppendBagTooltip(tooltip, bag, slot, itemID)
+	end)
+end
+
+--------------------------------------------------------------------------
 -- Arming a secure button -- this section arms the WINDOW ROWS. (The
 -- in-bag overlay has its own arming, ArmOverlayButton below: the
 -- Molinari shape the probe's round 2 proved is the one-click form.)
@@ -570,7 +724,21 @@ local function AfterClick(self)
 end
 
 --------------------------------------------------------------------------
--- The window: one frame, three sections.
+-- The window (v0.2.0): ONE frame, THREE tabs, family panel skin.
+-- The old separate container window and the old What's New & About
+-- window are one window now (Jason's design, settled 2026-12-13):
+-- tabs left to right are "At a Glance" | "What's New" | "About",
+-- and the window OPENS on At a Glance every time. At a Glance is
+-- the old container's content -- the three sections with their
+-- numbers -- with the two settings at its top: the bag-click
+-- modifier cycle button and the "Show the minimap button" tick
+-- (the old options strip at the container's bottom is gone with
+-- the container). What's New keeps the family rule (a finite list,
+-- capped at what fits the page, oldest dropping off); About is
+-- built to the family master copy. The skin is the container's
+-- family panel (v0.1.5): IRS's marble background under IDLE's gold
+-- border, the WHITE8X8 opacity underlay, the deep-red header
+-- banner with the version read from the .toc.
 --------------------------------------------------------------------------
 local SECTIONS = {
 	{ key = "disenchant", title = "Disenchant" },
@@ -578,12 +746,81 @@ local SECTIONS = {
 	{ key = "scrolls", title = "Comprehension scrolls" },
 }
 
+-- Window geometry: title block at the top, the tab row under it,
+-- then one bounded page region down to the bottom edge. The height
+-- is a floor (the family size the What's New page was fitted to in
+-- v0.1.4); RefreshWindow grows the window past it when the At a
+-- Glance list runs longer, so no row ever spills off the bottom.
+local INFO_W, INFO_H = 500, 580
+local INFO_TAB_Y = -54        -- tab row top offset (under the title)
+local INFO_TEXT_TOP = -88     -- page region top offset (below tabs)
+local INFO_TEXT_BOTTOM = 14   -- page region bottom margin
+local INFO_TEXT_W = INFO_W - 44
+local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
+
+-- What's New entries: newest first, capped at what fits the page.
+-- The words match the CHANGELOG.md section for each version, so the
+-- two never drift (house rule: same words).
+local WHATS_NEW = {
+	{ "0.2.0", "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before." },
+	{ "0.1.6", "Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags." },
+	{ "0.1.5", "The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list." },
+	{ "0.1.4", "Fixed: the What's New & About window — the text now fits inside it and the tabs sit where they belong." },
+	{ "0.1.3", "Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names." },
+	{ "0.1.2", "Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window." },
+	{ "0.1.1", "A golden key minimap button opens and closes the window — drag it around the minimap edge to move it, and untick 'Show the minimap button' in the window's options to hide it; /iopen works either way. A small options strip sits at the bottom of the window: the 'Show the minimap button' tick, and a button that steps the bag-click modifier through Alt, Ctrl, Shift and Ctrl+Alt." },
+	{ "0.1.0", "First build: one window with three sections — Disenchant, Lockboxes, Comprehension scrolls — listing the matching items in your bags. A plain left click on a row processes that item, one click, one item, with its average auction price beside it; disenchant rows also show the expected disenchant value where verified yield data exists. Alt-click does the same straight from your normal bags. Safety: every click re-checks the bag slot before it fires, crafted wands are never offered, and nothing arms during combat." },
+}
+
+-- About page text, built to the family master copy
+-- (~/workspace/addons/about-tab-master.md): heading with the version
+-- read from the build at runtime, author, this addon's own
+-- description paragraph, licence, the shared help line, the family
+-- section listing the OTHER Ideal addons (never itself), this
+-- addon's own brief notes, and the pointer line. Shared lines are
+-- word-for-word the master's.
+local function BuildAboutText()
+	local version = IOPEN.VERSION
+	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	if getMeta then
+		local ok, v = pcall(getMeta, ADDON, "Version")
+		if ok and type(v) == "string" and v ~= "" then version = v end
+	end
+	return "|cffffd200" .. IOPEN.FULLNAME .. " " .. version .. "|r\n"
+		.. "Author: Thaxtin\n\n"
+		.. "Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its average auction price — and a modifier-click in your bags that processes each in one click, for WoW Forever.\n\n"
+		.. "MIT License — Copyright (c) 2026 Thaxtin\n\n"
+		.. "Questions or bugs: leave a comment on this addon's CurseForge page.\n\n"
+		.. "|cffffd200Other Ideal addons:|r\n"
+		.. "Ideal Reminder System (IRS) — Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.\n\n"
+		.. "Ideal Dungeon Level Explorer (IDLE) — dungeon timing at a glance: the level you can pick up all of its quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).\n\n"
+		.. "|cffffd200Notes:|r\n"
+		.. "Open the window with /iopen or by left-clicking the golden key minimap button (right-click it to choose the bag-click modifier; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.\n\n"
+		.. "What changed in each build: see the What's New tab."
+end
+
 local window, rows = nil, {}
 local headers = {}
+local glancePage = nil
+
+-- One door for changing the bag-click modifier: the At a Glance
+-- cycle button, the minimap button's right-click tick menu and the
+-- /iopen slash commands all come through here, so the saved value,
+-- the cycle button's face and the chat line can never drift apart.
+local function SetModifier(key)
+	DB().modifier = key
+	if window and window._modButton then
+		window._modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[key])
+	end
+	Print("Bag clicks now use " .. MODIFIER_LABEL[key] .. " + click.")
+end
+
+local ApplyMinimapVisibility -- forward declaration (minimap section below)
 
 local function GetRow(index)
 	if rows[index] then return rows[index] end
-	local button = CreateFrame("Button", "IOPENRow" .. index, window, "SecureActionButtonTemplate")
+	local button = CreateFrame("Button", "IOPENRow" .. index, glancePage, "SecureActionButtonTemplate")
+	button._iopenRow = true -- the bag-tooltip hook leaves row tooltips alone
 	button:SetHeight(22)
 	-- AnyDown, per the Lab-proven recipe (see ArmButton): this
 	-- client's ActionButtonUseKeyDown is 1, so a secure action
@@ -636,7 +873,8 @@ end
 
 local function RefreshWindow()
 	if not window then return end
-	-- Keep the options strip honest: it always shows the saved state.
+	-- Keep the At a Glance controls honest: they always show the
+	-- saved state.
 	if window._minimapCheck then window._minimapCheck:SetChecked(DB().minimapShow) end
 	if window._modButton then
 		window._modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[DB().modifier])
@@ -655,7 +893,7 @@ local function RefreshWindow()
 		end
 	end
 	local found = ScanBags()
-	local y = -56 -- below the header banner (see CreateWindow)
+	local y = -36 -- below the At a Glance controls at the page top
 	local rowIndex = 0
 	local anyRows = false
 	for _, section in ipairs(SECTIONS) do
@@ -664,7 +902,7 @@ local function RefreshWindow()
 		if #list > 0 then
 			anyRows = true
 			header:ClearAllPoints()
-			header:SetPoint("TOPLEFT", window, "TOPLEFT", 12, y)
+			header:SetPoint("TOPLEFT", glancePage, "TOPLEFT", -10, y)
 			header:SetText(section.title)
 			header:Show()
 			y = y - 16
@@ -672,8 +910,8 @@ local function RefreshWindow()
 				rowIndex = rowIndex + 1
 				local button = GetRow(rowIndex)
 				button:ClearAllPoints()
-				button:SetPoint("TOPLEFT", window, "TOPLEFT", 10, y)
-				button:SetPoint("TOPRIGHT", window, "TOPRIGHT", -10, y)
+				button:SetPoint("TOPLEFT", glancePage, "TOPLEFT", -12, y)
+				button:SetPoint("TOPRIGHT", glancePage, "TOPRIGHT", 12, y)
 				local armed = ArmButton(button, entry.bag, entry.slot, entry.itemID, entry.action)
 				button._icon:SetTexture(entry.texture or 134400)
 				local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[entry.quality]
@@ -697,22 +935,21 @@ local function RefreshWindow()
 	end
 	if not anyRows then
 		window._emptyText:ClearAllPoints()
-		window._emptyText:SetPoint("TOPLEFT", window, "TOPLEFT", 12, y)
+		window._emptyText:SetPoint("TOPLEFT", glancePage, "TOPLEFT", -10, y)
 		window._emptyText:Show()
 		y = y - 18
 	else
 		window._emptyText:Hide()
 	end
-	-- +30 over the content height leaves room for the options strip
-	-- anchored to the bottom of the window.
-	window:SetHeight(math.max(100, -y + 42))
+	-- The window is INFO_H tall at least; a longer At a Glance list
+	-- grows it (page content + the header band above the page + the
+	-- bottom margin), so nothing ever renders past the bottom edge.
+	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM))
 end
-
-local ApplyMinimapVisibility -- forward declaration (minimap section below)
 
 local function CreateWindow()
 	window = CreateFrame("Frame", "IOPENFrame", UIParent, "BackdropTemplate")
-	window:SetSize(400, 120)
+	window:SetSize(INFO_W, INFO_H)
 	window:SetPoint("CENTER")
 	-- Family panel dressing (v0.1.5; IRS's and IDLE's panel recipe,
 	-- copied from their code): the marble stone background tiled at
@@ -776,230 +1013,17 @@ local function CreateWindow()
 	local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -2, -2)
 
-	for _, section in ipairs(SECTIONS) do
-		local header = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		header:SetText(section.title)
-		header:Hide()
-		headers[section.key] = header
-	end
-
-	local empty = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	empty:SetText("Nothing to process right now.")
-	empty:Hide()
-	window._emptyText = empty
-
-	-- Options strip (v0.1.1): the smallest honest options spot, at the
-	-- bottom of the window. Two controls, both wired: the minimap
-	-- button tick (house rule, 2026-12-05: every Ideal minimap button
-	-- can be hidden from the options; /iopen is the way back in) and
-	-- a button stepping the bag-click modifier through Alt, Ctrl,
-	-- Shift and Ctrl+Alt -- the same choice the /iopen slash
-	-- commands make.
-	local options = CreateFrame("Frame", nil, window)
-	options:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 10, 8)
-	options:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -10, 8)
-	options:SetHeight(24)
-
-	local minimapCheck = CreateFrame("CheckButton", "IOPENMinimapCheck", options, "UICheckButtonTemplate")
-	minimapCheck:SetSize(24, 24)
-	minimapCheck:SetPoint("LEFT", options, "LEFT", 0, 0)
-	minimapCheck:SetChecked(DB().minimapShow)
-	minimapCheck:SetScript("OnClick", function(self)
-		DB().minimapShow = self:GetChecked() and true or false
-		ApplyMinimapVisibility()
-	end)
-	local minimapLabel = options:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	minimapLabel:SetPoint("LEFT", minimapCheck, "RIGHT", 2, 0)
-	minimapLabel:SetText("Show the minimap button")
-	window._minimapCheck = minimapCheck
-
-	local modButton = CreateFrame("Button", "IOPENModifierButton", options, "UIPanelButtonTemplate")
-	modButton:SetSize(118, 22)
-	modButton:SetPoint("RIGHT", options, "RIGHT", 0, 1)
-	modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[DB().modifier])
-	modButton:SetScript("OnClick", function(self)
-		local order = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
-		for i, key in ipairs(order) do
-			if key == DB().modifier then
-				DB().modifier = order[i % #order + 1]
-				break
-			end
-		end
-		self:SetText("Bag clicks: " .. MODIFIER_LABEL[DB().modifier])
-		Print("Bag clicks now use " .. MODIFIER_LABEL[DB().modifier] .. " + click.")
-	end)
-	window._modButton = modButton
-
-	window:SetScript("OnShow", function(self)
-		if self._underlay then self._underlay:Show() end
-		RefreshWindow()
-	end)
-	return window
-end
-
-local function ToggleWindow()
-	if not window then CreateWindow() end
-	if window:IsShown() then window:Hide() else window:Show() end
-end
-
---------------------------------------------------------------------------
--- What's New & About (v0.1.2; Jason's low-GUI rule, HQ 2026-12-05):
--- a low-GUI addon with no real panel carries its What's New and
--- About tabs in a small two-tab window of its own, opened by MIDDLE
--- or RIGHT click on the minimap button. Left click keeps its family
--- job (open/close the container window above). The family shape
--- follows IRS/IDLE: crimson-and-gold house colours (gold edge
--- 0.85/0.65/0.25, deep red-brown faces), gold version headings,
--- flowing GameFontNormal text, static text only on the About page.
---
--- Layout (v0.1.4, Jason's screenshot report on v0.1.3): ONE frame,
--- TWO tabs -- What's New is the front-facing tab (the window always
--- opens on it) and About sits one click over. The tabs sit at the
--- TOP of the frame, under the title block (IRS's tab row), clear of
--- the text; the text region is bounded between the tabs and the
--- bottom edge. v0.1.3's window was 380x330 with the tabs anchored
--- to the bottom and the text anchored only at the top with no
--- height bound at all, so the entries rendered straight through
--- the tabs and out of the frame. The window is now family-sized
--- (500x580; IRS's panel is 580x584) and the What's New text is
--- measured after it is set: if it still runs taller than the
--- region, the oldest entry drops off (the What's New rule: a
--- finite list, capped at what fits the page).
---------------------------------------------------------------------------
-
--- What's New entries: newest first, capped at what fits the page.
--- The words match the CHANGELOG.md section for each version, so the
--- two never drift (house rule: same words).
-local WHATS_NEW = {
-	{ "0.1.6", "Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags." },
-	{ "0.1.5", "The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list." },
-	{ "0.1.4", "Fixed: the What's New & About window — the text now fits inside it and the tabs sit where they belong." },
-	{ "0.1.3", "Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names." },
-	{ "0.1.2", "Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window." },
-	{ "0.1.1", "A golden key minimap button opens and closes the window — drag it around the minimap edge to move it, and untick 'Show the minimap button' in the window's options to hide it; /iopen works either way. A small options strip sits at the bottom of the window: the 'Show the minimap button' tick, and a button that steps the bag-click modifier through Alt, Ctrl, Shift and Ctrl+Alt." },
-	{ "0.1.0", "First build: one window with three sections — Disenchant, Lockboxes, Comprehension scrolls — listing the matching items in your bags. A plain left click on a row processes that item, one click, one item, with its average auction price beside it; disenchant rows also show the expected disenchant value where verified yield data exists. Alt-click does the same straight from your normal bags. Safety: every click re-checks the bag slot before it fires, crafted wands are never offered, and nothing arms during combat." },
-}
-
--- About page text, built to the family master copy
--- (~/workspace/addons/about-tab-master.md): heading with the version
--- read from the build at runtime, author, this addon's own
--- description paragraph, licence, the shared help line, the family
--- section listing the OTHER Ideal addons (never itself), this
--- addon's own brief notes, and the pointer line. Shared lines are
--- word-for-word the master's.
-local function BuildAboutText()
-	local version = IOPEN.VERSION
-	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-	if getMeta then
-		local ok, v = pcall(getMeta, ADDON, "Version")
-		if ok and type(v) == "string" and v ~= "" then version = v end
-	end
-	return "|cffffd200" .. IOPEN.FULLNAME .. " " .. version .. "|r\n"
-		.. "Author: Thaxtin\n\n"
-		.. "One window that gathers the disenchant items, lockboxes and Comprehension scrolls in your bags and processes each with a single click, showing its average auction price for WoW Forever.\n\n"
-		.. "MIT License — Copyright (c) 2026 Thaxtin\n\n"
-		.. "Questions or bugs: leave a comment on this addon's CurseForge page.\n\n"
-		.. "|cffffd200Other Ideal addons:|r\n"
-		.. "Ideal Reminder System (IRS) — Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.\n\n"
-		.. "Ideal Dungeon Level Explorer (IDLE) — dungeon timing at a glance: the level you can pick up all of its quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).\n\n"
-		.. "|cffffd200Notes:|r\n"
-		.. "Open the window with /iopen or the golden key minimap button. In the window, click a row and then click the item in your bags to disenchant it, open it, or comprehend it. Or hold Alt and click an item in your bags to do it in one click, without opening the window (/iopen alt, ctrl, shift or ctrlalt changes the modifier).\n\n"
-		.. "What changed in each build: see the What's New tab."
-end
-
-local infoWindow = nil
-
--- Info window geometry (v0.1.4): title block at the top, the tab
--- row under it, then one bounded text region down to the bottom
--- edge. Nothing renders outside these bands.
-local INFO_W, INFO_H = 500, 580
-local INFO_TAB_Y = -54        -- tab row top offset (under the title)
-local INFO_TEXT_TOP = -88     -- text region top offset (below tabs)
-local INFO_TEXT_BOTTOM = 14   -- text region bottom margin
-local INFO_TEXT_W = INFO_W - 44
-local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
-
-local function CreateInfoWindow()
-	infoWindow = CreateFrame("Frame", "IOPENInfoFrame", UIParent, "BackdropTemplate")
-	infoWindow:SetSize(INFO_W, INFO_H)
-	infoWindow:SetPoint("CENTER")
-	infoWindow:SetBackdrop({
-		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-		tile = true, tileSize = 32, edgeSize = 32,
-		insets = { left = 8, right = 8, top = 8, bottom = 8 },
-	})
-	-- Family colours: Cavaliers crimson body, gold edge.
-	infoWindow:SetBackdropColor(0.23, 0.06, 0.05, 0.95)
-	infoWindow:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
-	infoWindow:SetMovable(true)
-	infoWindow:EnableMouse(true)
-	infoWindow:RegisterForDrag("LeftButton")
-	infoWindow:SetScript("OnDragStart", function(self) self:StartMoving() end)
-	infoWindow:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-	infoWindow:Hide()
-	tinsert(UISpecialFrames, "IOPENInfoFrame")
-
-	local title = infoWindow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOP", 0, -12)
-	title:SetText(IOPEN.FULLNAME)
-	title:SetTextColor(1, 0.82, 0)
-
-	local version = infoWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	version:SetPoint("TOP", title, "BOTTOM", 0, -2)
-	version:SetText("Version " .. IOPEN.VERSION)
-	version:SetTextColor(0.75, 0.72, 0.62)
-
-	local close = CreateFrame("Button", nil, infoWindow, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", -2, -2)
-
-	local function MakePage()
-		local page = CreateFrame("Frame", nil, infoWindow)
-		page:SetPoint("TOPLEFT", 22, INFO_TEXT_TOP)
-		page:SetPoint("BOTTOMRIGHT", -22, INFO_TEXT_BOTTOM)
-		local text = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		text:SetPoint("TOPLEFT", 0, 0)
-		text:SetWidth(INFO_TEXT_W)
-		text:SetHeight(INFO_TEXT_H)
-		text:SetJustifyH("LEFT")
-		text:SetJustifyV("TOP")
-		text:SetTextColor(0.92, 0.90, 0.84)
-		page._text = text
-		page:Hide()
-		return page
-	end
-	local newsPage = MakePage()
-	local aboutPage = MakePage()
-	do
-		-- Measure the rendered text and drop the OLDEST entry until
-		-- it fits the bounded region -- the list stays newest-first
-		-- and nothing ever spills past the bottom edge.
-		local parts = {}
-		for _, e in ipairs(WHATS_NEW) do
-			parts[#parts + 1] = "|cffffd200" .. e[1] .. "|r  " .. e[2]
-		end
-		while true do
-			newsPage._text:SetText(table.concat(parts, "\n\n"))
-			local h = newsPage._text:GetStringHeight()
-			if not h or h == 0 or h <= INFO_TEXT_H or #parts <= 1 then break end
-			parts[#parts] = nil
-		end
-		infoWindow._newsShown = #parts
-	end
-	aboutPage._text:SetText(BuildAboutText())
-	infoWindow._newsPage = newsPage
-	infoWindow._aboutPage = aboutPage
-
 	-- Tabs in the family house shape (hairline gold edge, deep
 	-- red-brown face, pale-gold label, brighter gold when
-	-- selected), sitting in a row at the TOP of the frame under
-	-- the title block -- IRS's tab-row placement -- fully clear of
-	-- the text region below them. What's New is the first tab and
-	-- the front-facing one; About is one click over.
-	local function InfoTabButton(text, x, name)
-		local b = CreateFrame("Button", name, infoWindow, "BackdropTemplate")
+	-- selected), in a row at the TOP of the frame under the title
+	-- block -- IRS's tab-row placement -- fully clear of the page
+	-- region below them. At a Glance is the first tab and the
+	-- front-facing one (Jason's ruling, 2026-12-13); What's New
+	-- and About sit one click over.
+	local function TabButton(text, x, name)
+		local b = CreateFrame("Button", name, window, "BackdropTemplate")
 		b:SetSize(118, 22)
-		b:SetPoint("TOPLEFT", infoWindow, "TOPLEFT", x, INFO_TAB_Y)
+		b:SetPoint("TOPLEFT", window, "TOPLEFT", x, INFO_TAB_Y)
 		b:SetBackdrop({
 			bgFile = "Interface\\Buttons\\WHITE8X8",
 			edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
@@ -1014,56 +1038,174 @@ local function CreateInfoWindow()
 		b.label = fs
 		return b
 	end
-	local newsTab = InfoTabButton("What's New", 30, "IOPENInfoWhatsNewTab")
-	local aboutTab = InfoTabButton("About", 152, "IOPENInfoAboutTab")
-	infoWindow._newsTab = newsTab
-	infoWindow._aboutTab = aboutTab
+	local glanceTab = TabButton("At a Glance", 30, "IOPENGlanceTab")
+	local newsTab = TabButton("What's New", 152, "IOPENWhatsNewTab")
+	local aboutTab = TabButton("About", 274, "IOPENAboutTab")
+	window._glanceTab = glanceTab
+	window._newsTab = newsTab
+	window._aboutTab = aboutTab
 
-	local function ShowInfoTab(which)
-		local news = (which == "news")
-		if news then newsPage:Show() else newsPage:Hide() end
-		if news then aboutPage:Hide() else aboutPage:Show() end
-		newsTab.label:SetTextColor(0.75, 0.72, 0.62)
-		aboutTab.label:SetTextColor(0.75, 0.72, 0.62)
-		if news then
-			newsTab.label:SetTextColor(1, 0.87, 0.60)
-		else
-			aboutTab.label:SetTextColor(1, 0.87, 0.60)
+	-- Pages: one bounded region under the tab row. At a Glance is a
+	-- plain frame (its children are the controls, headers and rows
+	-- RefreshWindow lays out); What's New and About are text pages
+	-- in the v0.1.4 shape.
+	local function MakePage()
+		local page = CreateFrame("Frame", nil, window)
+		page:SetPoint("TOPLEFT", 22, INFO_TEXT_TOP)
+		page:SetPoint("BOTTOMRIGHT", -22, INFO_TEXT_BOTTOM)
+		page:Hide()
+		return page
+	end
+	glancePage = MakePage()
+	local newsPage = MakePage()
+	local aboutPage = MakePage()
+	local function MakeTextPage(page)
+		local text = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		text:SetPoint("TOPLEFT", 0, 0)
+		text:SetWidth(INFO_TEXT_W)
+		text:SetHeight(INFO_TEXT_H)
+		text:SetJustifyH("LEFT")
+		text:SetJustifyV("TOP")
+		text:SetTextColor(0.92, 0.90, 0.84)
+		page._text = text
+		return page
+	end
+	MakeTextPage(newsPage)
+	MakeTextPage(aboutPage)
+	window._glancePage = glancePage
+	window._newsPage = newsPage
+	window._aboutPage = aboutPage
+
+	-- At a Glance controls, at the TOP of the tab (Jason's design):
+	-- the "Show the minimap button" tick (house rule, 2026-12-05:
+	-- every Ideal minimap button can be hidden from the options;
+	-- /iopen is the way back in) and the family-coloured cycle
+	-- button stepping the bag-click modifier through Alt, Ctrl,
+	-- Shift and Ctrl+Alt -- the same choice the minimap button's
+	-- right-click tick menu and the /iopen slash commands make.
+	local minimapCheck = CreateFrame("CheckButton", "IOPENMinimapCheck", glancePage, "UICheckButtonTemplate")
+	minimapCheck:SetSize(24, 24)
+	minimapCheck:SetPoint("TOPLEFT", glancePage, "TOPLEFT", 0, 0)
+	minimapCheck:SetChecked(DB().minimapShow)
+	minimapCheck:SetScript("OnClick", function(self)
+		DB().minimapShow = self:GetChecked() and true or false
+		ApplyMinimapVisibility()
+	end)
+	local minimapLabel = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	minimapLabel:SetPoint("LEFT", minimapCheck, "RIGHT", 2, 0)
+	minimapLabel:SetText("Show the minimap button")
+	window._minimapCheck = minimapCheck
+
+	local modButton = CreateFrame("Button", "IOPENModifierButton", glancePage, "BackdropTemplate")
+	modButton:SetSize(150, 22)
+	modButton:SetPoint("TOPRIGHT", glancePage, "TOPRIGHT", 0, 1)
+	modButton:SetBackdrop({
+		bgFile = "Interface\\Buttons\\WHITE8X8",
+		edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
+	})
+	modButton:SetBackdropColor(0.10, 0.10, 0.11, 1)
+	modButton:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
+	local modLabel = modButton:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	modLabel:SetAllPoints(modButton)
+	modLabel:SetTextColor(0.75, 0.72, 0.62)
+	modButton:SetFontString(modLabel)
+	modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[DB().modifier])
+	modButton:SetScript("OnClick", function(self)
+		local order = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
+		for i, key in ipairs(order) do
+			if key == DB().modifier then
+				SetModifier(order[i % #order + 1])
+				break
+			end
 		end
-		infoWindow._tab = which
+	end)
+	window._modButton = modButton
+
+	for _, section in ipairs(SECTIONS) do
+		local header = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		header:SetText(section.title)
+		header:Hide()
+		headers[section.key] = header
 	end
-	infoWindow._ShowTab = ShowInfoTab
-	newsTab:SetScript("OnClick", function() ShowInfoTab("news") end)
-	aboutTab:SetScript("OnClick", function() ShowInfoTab("about") end)
-	ShowInfoTab("news")
-	return infoWindow
+
+	local empty = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	empty:SetText("Nothing to process right now.")
+	empty:Hide()
+	window._emptyText = empty
+
+	do
+		-- Measure the rendered text and drop the OLDEST entry until
+		-- it fits the bounded region -- the list stays newest-first
+		-- and nothing ever spills past the bottom edge.
+		local parts = {}
+		for _, e in ipairs(WHATS_NEW) do
+			parts[#parts + 1] = "|cffffd200" .. e[1] .. "|r  " .. e[2]
+		end
+		while true do
+			newsPage._text:SetText(table.concat(parts, "\n\n"))
+			local h = newsPage._text:GetStringHeight()
+			if not h or h == 0 or h <= INFO_TEXT_H or #parts <= 1 then break end
+			parts[#parts] = nil
+		end
+		window._newsShown = #parts
+	end
+	aboutPage._text:SetText(BuildAboutText())
+
+	local function ShowTab(which)
+		local pages = { glance = glancePage, news = newsPage, about = aboutPage }
+		local tabs = { glance = glanceTab, news = newsTab, about = aboutTab }
+		for key, page in pairs(pages) do
+			if key == which then page:Show() else page:Hide() end
+		end
+		for key, tab in pairs(tabs) do
+			if key == which then
+				tab.label:SetTextColor(1, 0.87, 0.60)
+			else
+				tab.label:SetTextColor(0.75, 0.72, 0.62)
+			end
+		end
+		window._tab = which
+	end
+	window._ShowTab = ShowTab
+	glanceTab:SetScript("OnClick", function() ShowTab("glance") end)
+	newsTab:SetScript("OnClick", function() ShowTab("news") end)
+	aboutTab:SetScript("OnClick", function() ShowTab("about") end)
+	ShowTab("glance")
+
+	window:SetScript("OnShow", function(self)
+		if self._underlay then self._underlay:Show() end
+		RefreshWindow()
+	end)
+	return window
 end
 
-local function ToggleInfoWindow()
-	if not infoWindow then CreateInfoWindow() end
-	if infoWindow:IsShown() then
-		infoWindow:Hide()
+local function ToggleWindow()
+	if not window then CreateWindow() end
+	if window:IsShown() then
+		window:Hide()
 	else
-		-- Jason's design (2026-12-06): What's New is the
-		-- front-facing tab -- the window opens on it EVERY
-		-- time, even if About was showing when it was closed.
-		infoWindow._ShowTab("news")
-		infoWindow:Show()
+		-- Jason's ruling (2026-12-13): the window opens on At a
+		-- Glance EVERY time, even if another tab was showing when
+		-- it was closed.
+		window._ShowTab("glance")
+		window:Show()
 	end
 end
-IOPEN.ToggleInfoWindow = ToggleInfoWindow
 
 --------------------------------------------------------------------------
 -- Minimap button (v0.1.1; the IRS/IDLE family pattern, hand-rolled,
--- no libraries): left click opens/closes the window (v0.1.2: middle
--- or right click opens the What's New & About window); drag moves
--- the button around the minimap edge; the angle is saved
--- account-wide.
+-- no libraries). Three jobs (v0.2.0, Jason's design, settled
+-- 2026-12-13): LEFT click opens/closes the window (on At a
+-- Glance); RIGHT click opens a small tick menu choosing the
+-- bag-click modifier; MIDDLE-press-and-drag is the move handle --
+-- the button is registered for drag on the middle button only, so
+-- a left drag can neither move it nor be mistaken for a click.
+-- The angle is saved account-wide, as before.
 -- The icon is the game's golden key (INV_Misc_Key_04 -- the same art
 -- the .toc names, and the tooltip names the addon in full, so there
 -- is no keyring confusion); the family seal is never button art.
--- Hideable from the options strip in the window (house rule,
--- 2026-12-05); /iopen is the way back in while it is hidden.
+-- Hideable from the At a Glance tab's tick (house rule, 2026-12-05);
+-- /iopen is the way back in while it is hidden.
 --------------------------------------------------------------------------
 local MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Key_04"
 
@@ -1099,14 +1241,90 @@ local function MinimapAngleFromCursor()
 	return math.deg((math.atan2 or math.atan)(cy - my, cx - mx))
 end
 
+--------------------------------------------------------------------------
+-- The right-click tick menu: the four bag-click modifiers in a
+-- small family-coloured list, a tick on the current one. Picking a
+-- row sets the modifier through SetModifier (the same door the
+-- cycle button and the slash commands use) and closes the menu;
+-- right-clicking the button again, or Escape (UISpecialFrames),
+-- closes it without a change.
+--------------------------------------------------------------------------
+local modifierMenu, modifierMenuRows = nil, {}
+
+local function RefreshModifierMenu()
+	if not modifierMenu then return end
+	for key, row in pairs(modifierMenuRows) do
+		if key == DB().modifier then row._check:Show() else row._check:Hide() end
+	end
+end
+
+local function CreateModifierMenu()
+	modifierMenu = CreateFrame("Frame", "IOPENModifierMenu", UIParent, "BackdropTemplate")
+	modifierMenu:SetSize(180, 110)
+	modifierMenu:SetBackdrop({
+		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+		tile = true, tileSize = 32, edgeSize = 32,
+		insets = { left = 8, right = 8, top = 8, bottom = 8 },
+	})
+	-- Family colours: Cavaliers crimson body, gold edge.
+	modifierMenu:SetBackdropColor(0.23, 0.06, 0.05, 0.98)
+	modifierMenu:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
+	modifierMenu:SetFrameStrata("HIGH")
+	modifierMenu:EnableMouse(true)
+	modifierMenu:Hide()
+	tinsert(UISpecialFrames, "IOPENModifierMenu")
+
+	local menuTitle = modifierMenu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	menuTitle:SetPoint("TOPLEFT", 14, -10)
+	menuTitle:SetText("Bag clicks use:")
+	menuTitle:SetTextColor(1, 0.82, 0)
+
+	local order = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
+	for i, key in ipairs(order) do
+		local row = CreateFrame("Button", "IOPENModifierMenuRow" .. i, modifierMenu)
+		row:SetSize(156, 18)
+		row:SetPoint("TOPLEFT", 12, -28 - (i - 1) * 18)
+		local check = row:CreateTexture(nil, "ARTWORK")
+		check:SetSize(14, 14)
+		check:SetPoint("LEFT", 0, 0)
+		check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+		row._check = check
+		local label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+		label:SetText(MODIFIER_LABEL[key])
+		label:SetTextColor(0.92, 0.90, 0.84)
+		row:SetScript("OnClick", function()
+			SetModifier(key)
+			modifierMenu:Hide()
+		end)
+		modifierMenuRows[key] = row
+	end
+	return modifierMenu
+end
+
+local function ToggleModifierMenu()
+	if not modifierMenu then CreateModifierMenu() end
+	if modifierMenu:IsShown() then
+		modifierMenu:Hide()
+	else
+		RefreshModifierMenu()
+		modifierMenu:ClearAllPoints()
+		modifierMenu:SetPoint("TOPLEFT", minimapButton, "BOTTOMLEFT", -10, 0)
+		modifierMenu:Show()
+	end
+end
+
 local function CreateMinimapButton()
 	if minimapButton then return minimapButton end
 	minimapButton = CreateFrame("Button", "IOPENMinimapButton", Minimap)
 	minimapButton:SetSize(32, 32)
 	minimapButton:SetFrameStrata("MEDIUM")
 	minimapButton:SetFrameLevel(8)
-	minimapButton:RegisterForDrag("LeftButton")
-	minimapButton:RegisterForClicks("LeftButtonUp", "MiddleButtonUp", "RightButtonUp")
+	-- The move handle is the MIDDLE button's drag; clicks are left
+	-- (window) and right (tick menu) only.
+	minimapButton:RegisterForDrag("MiddleButton")
+	minimapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 	local icon = minimapButton:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(20, 20)
@@ -1127,9 +1345,9 @@ local function CreateMinimapButton()
 	minimapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:SetText(IOPEN.FULLNAME)
-		GameTooltip:AddLine("Left-click: open or close the window", 1, 1, 1)
-		GameTooltip:AddLine("Middle-click: What's New & About", 1, 1, 1)
-		GameTooltip:AddLine("Drag: move button", 1, 1, 1)
+		GameTooltip:AddLine("Left click: At a Glance", 1, 1, 1)
+		GameTooltip:AddLine("Right click: choose bag-click modifier", 1, 1, 1)
+		GameTooltip:AddLine("Middle-drag: move this button", 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	minimapButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1147,16 +1365,24 @@ local function CreateMinimapButton()
 	end)
 	minimapButton:SetScript("OnDragStop", function(self)
 		self:SetScript("OnUpdate", nil)
+		-- Settle at the final angle and clear the moved flag HERE,
+		-- at the end of the drag itself: a middle drag's release can
+		-- never produce a left click, so no later left click may
+		-- inherit the flag and be swallowed as a "drag" (the care
+		-- the old left-drag guard existed for, kept by construction
+		-- now that left cannot drag at all).
+		if minimapDragMoved then
+			minimapDragMoved = false
+			UpdateMinimapPosition()
+		end
 	end)
 	minimapButton:SetScript("OnClick", function(self, button)
-		if button == "MiddleButton" or button == "RightButton" then
-			-- Low-GUI rule (2026-12-05): middle/right click opens
-			-- the What's New & About window.
-			ToggleInfoWindow()
+		if button == "RightButton" then
+			ToggleModifierMenu()
 			return
 		end
-		-- A drag that actually moved the button is not a click.
-		if minimapDragMoved then minimapDragMoved = false; return end
+		-- Left click: the window. An open tick menu closes first.
+		if modifierMenu and modifierMenu:IsShown() then modifierMenu:Hide() end
 		ToggleWindow()
 	end)
 
@@ -1172,8 +1398,8 @@ end
 -- or /iopen ctrlalt changes it. The overlay only exists while the
 -- modifier is held, out of combat.
 --------------------------------------------------------------------------
--- (MODIFIER_LABEL is declared near the top of the file -- the window's
--- options strip uses it too.)
+-- (MODIFIER_LABEL is declared near the top of the file -- the At a
+-- Glance cycle button, the tick menu and the tooltip hint use it too.)
 
 local overlay, overlayTarget = nil, nil
 
@@ -1401,17 +1627,13 @@ SlashCmdList.IOPEN = function(msg)
 	if msg == "" then
 		ToggleWindow()
 	elseif msg == "alt" or msg == "ctrl" or msg == "shift" or msg == "ctrlalt" then
-		db.modifier = msg:upper()
-		Print("Bag clicks now use " .. MODIFIER_LABEL[db.modifier] .. " + click.")
-		if window and window._modButton then
-			window._modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[db.modifier])
-		end
+		SetModifier(msg:upper())
 	elseif msg == "help" then
 		Print(IOPEN.FULLNAME .. " (IOPEN) " .. IOPEN.VERSION)
-		Print("/iopen -- show or hide the window.")
+		Print("/iopen -- show or hide the window (it opens on At a Glance).")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
-		Print("Minimap button: the golden key opens or closes the window; middle-click or right-click it for What's New & About; hide it with 'Show the minimap button' in the options at the bottom of the window.")
-		Print("In the window, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
+		Print("Minimap button: left-click it for the window, right-click it to choose the bag-click modifier, middle-drag it to move it; hide it with 'Show the minimap button' at the top of the At a Glance tab.")
+		Print("Hover an item in your bags to see its numbers on its tooltip. In the At a Glance tab, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
 	else
 		Print("Unknown option. /iopen help lists the options.")
 	end
