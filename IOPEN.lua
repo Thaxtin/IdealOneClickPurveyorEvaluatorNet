@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.2.0"
+IOPEN.VERSION = "0.2.1"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before."
+IOPEN.WHATSNEW = "The numbers on your bag tooltips now wear proper coin icons and sit in a tidier layout — each material an item yields on the left with its price on the right, and the auction-versus-disenchant totals on their own lines so the comparison is easy to read. The figures in the At a Glance list carry the same coin icons."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -195,9 +195,22 @@ local function SkillRank(skillID)
 	return skillCache[skillID] or 0
 end
 
-local function Money(copper)
+local function Money(copper, fontHeight)
 	if not copper or copper <= 0 then return nil end
-	if GetCoinTextureString then return GetCoinTextureString(copper) end
+	-- Coin icons: the namespaced formatter is the one this client
+	-- generation carries (WhatsTraining's Forever build calls
+	-- C_CurrencyInfo.GetCoinTextureString). v0.2.0 checked only the
+	-- old global, which is NOT on Jason's client, so every figure
+	-- fell back to plain "3s 94c" text and no icon ever showed --
+	-- his smoke verdict was "no coins". The global stays as the
+	-- fallback where it exists, plain text as the last resort, and
+	-- the call is pcall-isolated like every other outside call.
+	local coinString = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString)
+		or GetCoinTextureString
+	if coinString then
+		local ok, text = pcall(coinString, copper, fontHeight)
+		if ok and type(text) == "string" then return text end
+	end
 	local gold = math.floor(copper / 10000)
 	local silver = math.floor((copper % 10000) / 100)
 	local cop = copper % 100
@@ -398,19 +411,19 @@ end
 --------------------------------------------------------------------------
 -- Row text: the comparison, in one short line.
 --------------------------------------------------------------------------
-local function RowText(itemID, action)
+local function RowText(itemID, action, fontHeight)
 	local price, isAverage = ComparisonPrice(itemID)
 	local parts = {}
 	if action.section == "disenchant" then
 		local _, quality, ilvl, _, classID = ItemInfo(itemID)
 		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
-		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price) end
-		if deValue then parts[#parts + 1] = "DE ~" .. Money(deValue) end
+		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
+		if deValue then parts[#parts + 1] = "DE ~" .. Money(deValue, fontHeight) end
 		if quality == 3 and itemID >= 200000 then
 			parts[#parts + 1] = "DE value unknown"
 		end
 	elseif action.section == "lockboxes" then
-		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price) end
+		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
 		if action.kind == "spell" then
 			parts[#parts + 1] = "Pick Lock " .. action.required
 		elseif action.kind == "key" then
@@ -420,7 +433,7 @@ local function RowText(itemID, action)
 			parts[#parts + 1] = "Click to open"
 		end
 	elseif action.section == "scrolls" then
-		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price) end
+		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
 		parts[#parts + 1] = "Tier " .. action.tier
 	end
 	return table.concat(parts, "  ")
@@ -493,6 +506,13 @@ end
 -- Dedupe: the handler scans the lines already on the tooltip for
 -- IOPEN's hint line before adding anything, so a second hook fire
 -- on the same render adds nothing.
+-- v0.2.1 layout (presentation only -- values, labels and honesty
+-- rules unchanged): a blank separator above the block, then the
+-- tooltip's two-column form throughout -- materials and totals
+-- are AddDoubleLine (fact left, figure right, coin icons via
+-- Money), and the block still ends with the hint and the explicit
+-- re-render (tooltip:Show(), Molinari's care) so the appended
+-- lines land in the frame the player sees.
 --------------------------------------------------------------------------
 local TOOLTIP_HINT_VERBS = { "disenchant", "pick the lock", "unlock", "open", "comprehend" }
 
@@ -520,6 +540,10 @@ end
 local function AppendBagTooltip(tooltip, bag, slot, itemID)
 	local action = Classify(bag, slot, itemID)
 	if not action then return end
+	-- A blank separator above the block, so IOPEN's lines never
+	-- fuse with whatever another addon printed above them (the
+	-- v0.2.0 block ran straight on, cramped -- Jason's smoke read).
+	tooltip:AddLine(" ")
 	if action.section == "disenchant" then
 		local _, quality, ilvl, _, classID = ItemInfo(itemID)
 		-- Forever rares have NO verified yield data (the rule in
@@ -532,42 +556,54 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 			outcomes = YieldOutcomes(quality, ilvl, classID)
 		end
 		if outcomes then
-			-- The breakdown, one short line per expected material:
-			-- its chance, its name, its expected count, and its
-			-- average unit price where a price is known.
+			-- The breakdown, one double line per expected material:
+			-- chance, name and expected count on the left, its
+			-- average unit price (coin icons) on the right. An
+			-- unpriced material prints its left side alone -- the
+			-- price is absent, never invented.
 			for _, outcome in ipairs(outcomes) do
 				local materialName = ItemInfo(outcome.id)
 				if materialName then
-					local line = FormatPlain(outcome.chance) .. "% " .. materialName
+					local left = FormatPlain(outcome.chance) .. "% " .. materialName
 						.. " x" .. FormatPlain((outcome.min + outcome.max) / 2)
 					local unitPrice = AveragePrice(outcome.id)
 					if unitPrice then
-						line = line .. ", " .. Money(unitPrice) .. " each"
+						tooltip:AddDoubleLine(left, Money(unitPrice), 1, 1, 1, 1, 1, 1)
+					else
+						tooltip:AddLine(left, 1, 1, 1)
 					end
-					tooltip:AddLine(line, 1, 1, 1)
 				end
 			end
 		end
 		-- The totals: expected disenchant value against the item's
-		-- price, both labelled with their basis, the better figure
-		-- in the family gold. If the disenchant value cannot be
-		-- computed (a material has no price), the totals line
-		-- carries the item's price alone -- never an invented total.
+		-- price, each on its OWN double line (label left, figure
+		-- right), both labelled with their basis, the better
+		-- figure's whole line -- both sides -- in the family gold.
+		-- v0.2.0 fused both figures into a single AddLine with
+		-- plain-text money, and the comparison never reached the
+		-- eye: Jason's live read was "doesn't show price
+		-- comparison", though the line was emitted in-pass, in
+		-- order, and re-shown. If the disenchant value cannot be
+		-- computed (a material has no price), the totals carry the
+		-- item's price alone -- never an invented total.
 		local price, isAverage = ComparisonPrice(itemID)
 		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
+		local priceLabel = isAverage and "Auction (average):" or "Vendor:"
 		if price and deValue then
-			local auctionText = (isAverage and "Auction (average): " or "Vendor: ") .. Money(price)
-			local deText = "Disenchant (average): ~" .. Money(deValue)
 			if deValue > price then
-				deText = "|cffffd100" .. deText .. "|r"
+				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
+				tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 0.82, 0, 1, 0.82, 0)
 			elseif price > deValue then
-				auctionText = "|cffffd100" .. auctionText .. "|r"
+				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 0.82, 0, 1, 0.82, 0)
+				tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 1, 1, 1, 1, 1)
+			else
+				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
+				tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 1, 1, 1, 1, 1)
 			end
-			tooltip:AddLine(auctionText .. "   " .. deText, 1, 1, 1)
 		elseif price then
-			tooltip:AddLine((isAverage and "Auction (average): " or "Vendor: ") .. Money(price), 1, 1, 1)
+			tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
 		elseif deValue then
-			tooltip:AddLine("Disenchant (average): ~" .. Money(deValue), 1, 1, 1)
+			tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 1, 1, 1, 1, 1)
 		end
 		if noVerifiedYield then
 			tooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
@@ -575,13 +611,13 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 	elseif action.section == "lockboxes" then
 		local price, isAverage = ComparisonPrice(itemID)
 		if price then
-			tooltip:AddLine((isAverage and "Average auction price (unopened): " or "Vendor price (no auction data): ") .. Money(price), 1, 1, 1)
+			tooltip:AddDoubleLine(isAverage and "Average auction price (unopened):" or "Vendor price (no auction data):", Money(price), 1, 1, 1, 1, 1, 1)
 		end
 		tooltip:AddLine("Lockpicking skill needed: " .. action.required, 1, 1, 1)
 	elseif action.section == "scrolls" then
 		local price, isAverage = ComparisonPrice(itemID)
 		if price then
-			tooltip:AddLine((isAverage and "Average auction price: " or "Vendor price (no auction data): ") .. Money(price), 1, 1, 1)
+			tooltip:AddDoubleLine(isAverage and "Average auction price:" or "Vendor price (no auction data):", Money(price), 1, 1, 1, 1, 1, 1)
 		end
 		tooltip:AddLine("Comprehension tier: " .. action.tier, 1, 1, 1)
 	end
@@ -762,6 +798,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.2.1", "The numbers on your bag tooltips now wear proper coin icons and sit in a tidier layout — each material an item yields on the left with its price on the right, and the auction-versus-disenchant totals on their own lines so the comparison is easy to read. The figures in the At a Glance list carry the same coin icons." },
 	{ "0.2.0", "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before." },
 	{ "0.1.6", "Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags." },
 	{ "0.1.5", "The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list." },
@@ -919,7 +956,11 @@ local function RefreshWindow()
 				-- greyed, with no action text: it must not look clickable.
 				local hex = armed and (color and color.hex or "|cffffffff") or "|cff808080"
 				local countText = entry.count and entry.count > 1 and (" x" .. entry.count) or ""
-				local right = armed and RowText(entry.itemID, entry.action) or ""
+				-- The row figures carry coin icons sized to the
+				-- row's own font, so they sit in the line instead
+				-- of towering over it (the formatter's fontHeight).
+				local _, labelSize = button._label:GetFont()
+				local right = armed and RowText(entry.itemID, entry.action, labelSize) or ""
 				button._label:SetText(hex .. entry.name .. countText .. "|r"
 					.. (right ~= "" and ("   |cffffd100" .. right .. "|r") or ""))
 				button:Show()
