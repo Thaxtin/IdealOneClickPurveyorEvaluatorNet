@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.3"
+IOPEN.VERSION = "0.3.4"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more."
+IOPEN.WHATSNEW = "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -132,6 +132,24 @@ local function ItemInfo(itemID)
 	local name, _, quality, ilvl, _, _, _, _, equipLoc, texture, sellPrice, classID = getInfo(itemID)
 	if not name then return nil end
 	return name, quality, ilvl, sellPrice, classID, equipLoc, texture
+end
+
+-- Soulbound (v0.3.4): GetItemInfo's fourteenth return is the item's
+-- bind type -- the same modern layout ItemInfo above already relies
+-- on for classID at position 12 -- and 1 is bind-on-acquire, which
+-- is what soulbound means for an item sitting in the bags. Jason's
+-- amendment when he ruled the values-for-everyone design: the
+-- soulbound exclusion is a refinement, not a requirement, so this
+-- read stays deliberately small -- no tooltip scanning, no second
+-- source. If the read is unavailable or fails, the item counts as
+-- NOT soulbound: the knowledge errs open, never invents a bind.
+local function IsSoulboundItem(itemID)
+	if not itemID then return false end
+	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	if not getInfo then return false end
+	local ok, bindType = pcall(function() return select(14, getInfo(itemID)) end)
+	if not ok then return false end
+	return bindType == 1
 end
 
 -- The icon texture for an item ID (v0.2.2, for the material lines
@@ -375,9 +393,19 @@ end
 
 --------------------------------------------------------------------------
 -- Classification: what can be done with the item in this bag slot?
--- Returns an action table or nil. Only actions the player can actually
--- perform are returned -- the window never offers a click that cannot
--- work.
+-- Classify returns an action table or nil. Only actions the player
+-- can actually perform are returned -- the window never offers a
+-- click that cannot work.
+-- ClassifyEntry (v0.3.4) layers INFORMATION on top of Classify:
+-- Jason's ruling -- values are knowledge, only actions are
+-- capability-gated. An item this character cannot act on can still
+-- be LISTED and VALUED (the auction / vendor / mail-to-an-enchanter
+-- decision belongs to everyone), so ClassifyEntry returns an entry
+-- whose action is nil and whose display table carries what the row
+-- text and tooltips may say about it. The one exclusion: a
+-- disenchant item that is soulbound shows nothing to a
+-- non-enchanter -- it cannot be sold or mailed, so there is no
+-- decision for its numbers to inform.
 --------------------------------------------------------------------------
 local unlockedMarks = {} -- "bag:slot:itemID" -> true, set after a pick/key click
 
@@ -396,6 +424,24 @@ local function FindKeyFor(requiredSkill)
 		end
 	end
 	return best
+end
+
+-- Could this item be disenchanted at all, by anyone? The generic
+-- rules Classify always applied, minus the spell-known gate:
+-- the verified extras list, the wand exclusions, and the
+-- quality / class / equip-slot shape of a disenchantable.
+local function DisenchantEligible(itemID)
+	if IOPEN.DisenchantableExtra[itemID] then return true end
+	if IOPEN.NoDisenchant[itemID] then return false end
+	local _, quality, ilvl, _, classID, equipLoc, _ = ItemInfo(itemID)
+	if not quality then return false end
+	local weaponClass = (Enum and Enum.ItemClass and Enum.ItemClass.Weapon) or 2
+	local armorClass = (Enum and Enum.ItemClass and Enum.ItemClass.Armor) or 4
+	if quality < 2 or quality > 4 then return false end
+	if classID ~= weaponClass and classID ~= armorClass then return false end
+	if equipLoc == "INVTYPE_BODY" then return false end -- shirts
+	if C_Item and C_Item.IsCosmeticItem and C_Item.IsCosmeticItem(itemID) then return false end
+	return true
 end
 
 local function Classify(bag, slot, itemID)
@@ -426,22 +472,39 @@ local function Classify(bag, slot, itemID)
 	end
 
 	-- Disenchanting.
-	if SpellKnown(SPELL_DISENCHANT) then
-		if IOPEN.DisenchantableExtra[itemID] then
-			return { section = "disenchant", kind = "spell", spell = SPELL_DISENCHANT }
-		end
-		if IOPEN.NoDisenchant[itemID] then return nil end
-		local _, quality, ilvl, _, classID, equipLoc, _ = ItemInfo(itemID)
-		if not quality then return nil end
-		local weaponClass = (Enum and Enum.ItemClass and Enum.ItemClass.Weapon) or 2
-		local armorClass = (Enum and Enum.ItemClass and Enum.ItemClass.Armor) or 4
-		if quality < 2 or quality > 4 then return nil end
-		if classID ~= weaponClass and classID ~= armorClass then return nil end
-		if equipLoc == "INVTYPE_BODY" then return nil end -- shirts
-		if C_Item and C_Item.IsCosmeticItem and C_Item.IsCosmeticItem(itemID) then return nil end
+	if SpellKnown(SPELL_DISENCHANT) and DisenchantEligible(itemID) then
 		return { section = "disenchant", kind = "spell", spell = SPELL_DISENCHANT }
 	end
 
+	return nil
+end
+
+-- The entry for a bag slot (v0.3.4): { section, action, display }.
+-- When Classify found an action, action and display are that
+-- action. When it did not -- this character cannot do the deed --
+-- the item can still be information: action is nil, and display
+-- carries the section's facts (a scroll's tier, a lockbox's skill)
+-- for RowText and the tooltips to present WITHOUT any action
+-- wording. The checks mirror Classify's own order (scrolls,
+-- lockboxes, disenchant), and the disenchant branch carries the
+-- soulbound exclusion for non-enchanters (see the section header).
+local function ClassifyEntry(bag, slot, itemID)
+	local action = Classify(bag, slot, itemID)
+	if action then
+		return { section = action.section, action = action, display = action }
+	end
+	local tier = IOPEN.Comprehensible[itemID]
+	if tier then
+		return { section = "scrolls", display = { section = "scrolls", tier = tier } }
+	end
+	local required = IOPEN.Openable[itemID]
+	if required then
+		return { section = "lockboxes", display = { section = "lockboxes", required = required } }
+	end
+	if not SpellKnown(SPELL_DISENCHANT) and DisenchantEligible(itemID)
+		and not IsSoulboundItem(itemID) then
+		return { section = "disenchant", display = { section = "disenchant" } }
+	end
 	return nil
 end
 
@@ -480,8 +543,13 @@ local function RowText(itemID, action, fontHeight)
 		elseif action.kind == "key" then
 			local keyName = ItemInfo(action.keyID)
 			parts[#parts + 1] = "Key: " .. (keyName or "key")
-		else
+		elseif action.kind == "itemself" then
 			parts[#parts + 1] = "Click to open"
+		elseif action.required then
+			-- Informational row (v0.3.4): this character cannot
+			-- open the box, so the row states the skill it takes
+			-- and nothing that sounds like an action.
+			parts[#parts + 1] = "Skill " .. action.required
 		end
 	elseif action.section == "scrolls" then
 		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
@@ -508,19 +576,26 @@ local function RowTooltip(self)
 			elseif quality == 3 and itemID >= 200000 then
 				GameTooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
 			end
-			GameTooltip:AddLine("Click, then click the item in your bags.", 0.6, 0.6, 0.6)
+			if not self._info then
+				GameTooltip:AddLine("Click, then click the item in your bags.", 0.6, 0.6, 0.6)
+			end
 		elseif action.section == "lockboxes" then
 			local price, isAverage = ComparisonPrice(itemID)
 			if price then
 				GameTooltip:AddLine((isAverage and "Average auction price (unopened): " or "Vendor price (no auction data): ") .. Money(price), 1, 0.82, 0)
 			end
 			GameTooltip:AddLine("Lockpicking skill needed: " .. action.required, 1, 1, 1)
-			if action.kind == "key" then
-				GameTooltip:AddLine("Click, then click the lockbox in your bags.", 0.6, 0.6, 0.6)
-			elseif action.kind == "itemself" then
-				GameTooltip:AddLine("Unlocked -- click to open.", 0.6, 0.6, 0.6)
-			else
-				GameTooltip:AddLine("Click, then click the lockbox in your bags.", 0.6, 0.6, 0.6)
+			-- Informational rows (v0.3.4) carry no click wording:
+			-- this character cannot open the box, so its tooltip
+			-- states the facts and stops there.
+			if not self._info then
+				if action.kind == "key" then
+					GameTooltip:AddLine("Click, then click the lockbox in your bags.", 0.6, 0.6, 0.6)
+				elseif action.kind == "itemself" then
+					GameTooltip:AddLine("Unlocked -- click to open.", 0.6, 0.6, 0.6)
+				else
+					GameTooltip:AddLine("Click, then click the lockbox in your bags.", 0.6, 0.6, 0.6)
+				end
 			end
 		elseif action.section == "scrolls" then
 			local price, isAverage = ComparisonPrice(itemID)
@@ -528,7 +603,9 @@ local function RowTooltip(self)
 				GameTooltip:AddLine((isAverage and "Average auction price: " or "Vendor price (no auction data): ") .. Money(price), 1, 0.82, 0)
 			end
 			GameTooltip:AddLine("Deciphering turns this into a random scroll of its tier (rank " .. action.tier .. ").", 1, 1, 1)
-			GameTooltip:AddLine("Click, then click the scroll in your bags.", 0.6, 0.6, 0.6)
+			if not self._info then
+				GameTooltip:AddLine("Click, then click the scroll in your bags.", 0.6, 0.6, 0.6)
+			end
 		end
 	end
 	GameTooltip:Show()
@@ -556,7 +633,9 @@ end
 -- same basis as every other IOPEN number.
 -- Dedupe: the handler scans the lines already on the tooltip for
 -- IOPEN's hint line before adding anything, so a second hook fire
--- on the same render adds nothing.
+-- on the same render adds nothing. v0.3.4's informational blocks
+-- carry no hint line, so the scan also recognises the block's own
+-- distinctive lines (TOOLTIP_BLOCK_MARKERS below).
 -- v0.2.1 layout (presentation only -- values, labels and honesty
 -- rules unchanged): a blank separator above the block, then the
 -- tooltip's two-column form throughout -- materials and totals
@@ -575,8 +654,25 @@ end
 -- gone from every figure, its meaning carried by that footnote
 -- and the word "expected" instead. The "Vendor:" label is not an
 -- average and gets NO asterisk.
+-- v0.3.4 (Jason's ruling): the block is KNOWLEDGE, and knowledge
+-- is for everyone -- a non-enchanter deciding whether to auction,
+-- vendor or mail a find to an enchanter alt gets the same figures
+-- an enchanter gets, on any item that is not soulbound (a
+-- soulbound item on a non-enchanter has no such decision). Only
+-- the hint line -- the action -- stays with the characters who
+-- can perform it. ClassifyEntry makes the call; AppendBagTooltip
+-- prints the block either way and the hint only with an action.
 --------------------------------------------------------------------------
 local TOOLTIP_HINT_VERBS = { "disenchant", "pick the lock", "unlock", "open", "comprehend" }
+
+-- Lines only IOPEN's block prints, for dedupe when the block
+-- carries no hint (informational blocks, v0.3.4).
+local TOOLTIP_BLOCK_MARKERS = {
+	"(average*)",
+	"This Forever rare has no verified disenchant yield data.",
+	"Comprehension tier:",
+	"Lockpicking skill needed:",
+}
 
 local function TooltipAlreadyAnnotated(tooltip)
 	local name = tooltip.GetName and tooltip:GetName()
@@ -587,6 +683,9 @@ local function TooltipAlreadyAnnotated(tooltip)
 		if text then
 			for _, verb in ipairs(TOOLTIP_HINT_VERBS) do
 				if text:find("%-click to " .. verb) then return true end
+			end
+			for _, marker in ipairs(TOOLTIP_BLOCK_MARKERS) do
+				if text:find(marker, 1, true) then return true end
 			end
 		end
 	end
@@ -600,13 +699,16 @@ local function FormatPlain(value)
 end
 
 local function AppendBagTooltip(tooltip, bag, slot, itemID)
-	local action = Classify(bag, slot, itemID)
-	if not action then return end
+	local entry = ClassifyEntry(bag, slot, itemID)
+	if not entry then return end
+	-- v0.3.4: the block prints for an informational entry too;
+	-- only the hint at the bottom is gated on a real action.
+	local action = entry.action
 	-- A blank separator above the block, so IOPEN's lines never
 	-- fuse with whatever another addon printed above them (the
 	-- v0.2.0 block ran straight on, cramped -- Jason's smoke read).
 	tooltip:AddLine(" ")
-	if action.section == "disenchant" then
+	if entry.section == "disenchant" then
 		local _, quality, ilvl, _, classID = ItemInfo(itemID)
 		-- Forever rares have NO verified yield data (the rule in
 		-- ExpectedDisenchantValue): no breakdown and no total for
@@ -678,34 +780,39 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 		if noVerifiedYield then
 			tooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
 		end
-	elseif action.section == "lockboxes" then
+	elseif entry.section == "lockboxes" then
 		local price, isAverage = ComparisonPrice(itemID)
 		if price then
 			tooltip:AddDoubleLine(isAverage and "Average auction price (unopened):" or "Vendor price (no auction data):", Money(price), 1, 1, 1, 1, 1, 1)
 		end
-		tooltip:AddLine("Lockpicking skill needed: " .. action.required, 1, 1, 1)
-	elseif action.section == "scrolls" then
+		tooltip:AddLine("Lockpicking skill needed: " .. entry.display.required, 1, 1, 1)
+	elseif entry.section == "scrolls" then
 		local price, isAverage = ComparisonPrice(itemID)
 		if price then
 			tooltip:AddDoubleLine(isAverage and "Average auction price:" or "Vendor price (no auction data):", Money(price), 1, 1, 1, 1, 1, 1)
 		end
-		tooltip:AddLine("Comprehension tier: " .. action.tier, 1, 1, 1)
+		tooltip:AddLine("Comprehension tier: " .. entry.display.tier, 1, 1, 1)
 	end
 	-- The hint: the one-click that acts on this item, named with
-	-- the modifier currently chosen (Molinari's tooltip hint shape).
-	local verb
-	if action.section == "disenchant" then
-		verb = "disenchant"
-	elseif action.section == "scrolls" then
-		verb = "comprehend"
-	elseif action.kind == "spell" then
-		verb = "pick the lock"
-	elseif action.kind == "key" then
-		verb = "unlock"
-	else
-		verb = "open"
+	-- the modifier currently chosen (Molinari's tooltip hint
+	-- shape). ACTIONABLE items only (v0.3.4): an informational
+	-- block ends with its figures -- a hint for a deed this
+	-- character cannot do would be a promise the click can't keep.
+	if action then
+		local verb
+		if action.section == "disenchant" then
+			verb = "disenchant"
+		elseif action.section == "scrolls" then
+			verb = "comprehend"
+		elseif action.kind == "spell" then
+			verb = "pick the lock"
+		elseif action.kind == "key" then
+			verb = "unlock"
+		else
+			verb = "open"
+		end
+		tooltip:AddLine(MODIFIER_LABEL[DB().modifier] .. "-click to " .. verb, 0.6, 0.6, 0.6)
 	end
-	tooltip:AddLine(MODIFIER_LABEL[DB().modifier] .. "-click to " .. verb, 0.6, 0.6, 0.6)
 	tooltip:Show() -- re-render with the added lines (Molinari's care)
 end
 
@@ -869,6 +976,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.4", "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed." },
 	{ "0.3.3", "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more." },
 	{ "0.3.2", "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them." },
 	{ "0.3.1", "Titan Panel polish: IOPEN now sits under Information in Titan's plugin list, under its full name, its name shows just once on the bar, and its right-click menu opens at the Titan button itself, with Titan's own display options in it alongside the bag-click choices. If you don't run Titan Panel, nothing changes." },
@@ -963,13 +1071,15 @@ local function ScanBags()
 			local link = BagItemLink(bag, slot)
 			local itemID = ItemIDFromLink(link)
 			if itemID then
-				local action = Classify(bag, slot, itemID)
-				if action then
+				local entry = ClassifyEntry(bag, slot, itemID)
+				if entry then
 					local name, quality, _, _, _, _, texture = ItemInfo(itemID)
 					if name then
 						local count = BagItemCount(bag, slot)
-						found[action.section][#found[action.section] + 1] = {
-							bag = bag, slot = slot, itemID = itemID, action = action,
+						found[entry.section][#found[entry.section] + 1] = {
+							bag = bag, slot = slot, itemID = itemID,
+							action = entry.action, display = entry.display,
+							info = entry.action == nil,
 							name = name, quality = quality, texture = texture,
 							count = count,
 						}
@@ -1025,18 +1135,35 @@ local function RefreshWindow()
 				button:ClearAllPoints()
 				button:SetPoint("TOPLEFT", glancePage, "TOPLEFT", -12, y)
 				button:SetPoint("TOPRIGHT", glancePage, "TOPRIGHT", 12, y)
-				local armed = ArmButton(button, entry.bag, entry.slot, entry.itemID, entry.action)
+				-- Actionable rows arm exactly as always.
+				-- Informational rows (v0.3.4) are DISARMED -- any
+				-- arming a recycled row carried is cleared -- and
+				-- keep only their slot fields and display table for
+				-- the row tooltip, flagged _info so no action
+				-- wording reaches them; they show their figures in
+				-- the item's own colour, like any listed row.
+				local showText
+				if entry.action then
+					showText = ArmButton(button, entry.bag, entry.slot, entry.itemID, entry.action)
+					button._info = false
+				else
+					DisarmButton(button)
+					button._bag, button._slot, button._itemID = entry.bag, entry.slot, entry.itemID
+					button._action = entry.display
+					button._info = true
+					showText = true
+				end
 				button._icon:SetTexture(entry.texture or 134400)
 				local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[entry.quality]
 				-- A row ArmButton refused to arm (no spell name) shows
 				-- greyed, with no action text: it must not look clickable.
-				local hex = armed and (color and color.hex or "|cffffffff") or "|cff808080"
+				local hex = showText and (color and color.hex or "|cffffffff") or "|cff808080"
 				local countText = entry.count and entry.count > 1 and (" x" .. entry.count) or ""
 				-- The row figures carry coin icons sized to the
 				-- row's own font, so they sit in the line instead
 				-- of towering over it (the formatter's fontHeight).
 				local _, labelSize = button._label:GetFont()
-				local right = armed and RowText(entry.itemID, entry.action, labelSize) or ""
+				local right = showText and RowText(entry.itemID, entry.display, labelSize) or ""
 				button._label:SetText(hex .. entry.name .. countText .. "|r"
 					.. (right ~= "" and ("   |cffffd100" .. right .. "|r") or ""))
 				button:Show()
