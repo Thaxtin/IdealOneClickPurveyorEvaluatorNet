@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.1
+
+- Titan Panel polish: IOPEN now sits under Information in Titan's plugin list, under its full name, its name shows just once on the bar, and its right-click menu opens at the Titan button itself, with Titan's own display options in it alongside the bag-click choices. If you don't run Titan Panel, nothing changes.
+
 ## 0.3.0
 
 - IOPEN now has a Titan Panel button, for players who run Titan Panel: it wears the golden key, a left click opens the window on At a Glance, and a right click chooses your bag-click modifier — the same menu as the golden key minimap button's. If you don't run Titan Panel, nothing changes.
