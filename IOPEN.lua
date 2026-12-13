@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.2.2"
+IOPEN.VERSION = "0.3.0"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Your At a Glance rows now read as a comparison — the auction price, a Vs, and the disenchant value — and a footnote at the bottom of the tab explains the averages: every price is an average over the last 21 days, and disenchant values are expected values from the likely yields. The ~ is gone. On bag tooltips, every material in the disenchant breakdown now carries its own little icon, and the totals' (average*) asterisk points to that same footnote."
+IOPEN.WHATSNEW = "IOPEN now has a Titan Panel button, for players who run Titan Panel: it wears the golden key, a left click opens the window on At a Glance, and a right click chooses your bag-click modifier — the same menu as the golden key minimap button's. If you don't run Titan Panel, nothing changes."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -868,6 +868,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.0", "IOPEN now has a Titan Panel button, for players who run Titan Panel: it wears the golden key, a left click opens the window on At a Glance, and a right click chooses your bag-click modifier — the same menu as the golden key minimap button's. If you don't run Titan Panel, nothing changes." },
 	{ "0.2.2", "Your At a Glance rows now read as a comparison — the auction price, a Vs, and the disenchant value — and a footnote at the bottom of the tab explains the averages: every price is an average over the last 21 days, and disenchant values are expected values from the likely yields. The ~ is gone. On bag tooltips, every material in the disenchant breakdown now carries its own little icon, and the totals' (average*) asterisk points to that same footnote." },
 	{ "0.2.1", "The numbers on your bag tooltips now wear proper coin icons and sit in a tidier layout — each material an item yields on the left with its price on the right, and the auction-versus-disenchant totals on their own lines so the comparison is easy to read. The figures in the At a Glance list carry the same coin icons." },
 	{ "0.2.0", "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before." },
@@ -1521,6 +1522,66 @@ local function CreateMinimapButton()
 end
 
 --------------------------------------------------------------------------
+-- Titan Panel plugin (v0.3.0, optional): a LibDataBroker object in
+-- the IGOLD family shape -- the same guarded LibStub acquisition
+-- and NewDataObject registration IGOLD's feed uses, so IOPEN loads
+-- and works identically when Titan (or LDB) is absent: no object is
+-- created, nothing errors, BugSack stays empty either way.
+-- Jason's spec (settled 2026-12-13): the bar label is "IOPEN"; the
+-- icon is the golden key, the SAME texture the minimap button uses
+-- (MINIMAP_ICON) -- never the seal; LEFT click opens the window on
+-- At a Glance through ToggleWindow, the very path the minimap
+-- button's left click uses; RIGHT click opens the modifier tick
+-- menu through ToggleModifierMenu, the very function the minimap
+-- button's right click uses -- one menu, two doors, no second menu.
+-- The hover tooltip carries ONLY what the addon is and its version:
+-- the full name and the version read from the .toc. Nothing else.
+--------------------------------------------------------------------------
+local titanObject = nil
+
+local function BuildTitanTooltip(tooltip)
+	if not tooltip or not tooltip.AddLine then return end
+	tooltip:AddLine(IOPEN.FULLNAME .. " " .. HeaderVersion())
+end
+IOPEN.BuildTitanTooltip = BuildTitanTooltip
+
+local function OnTitanClick(frame, button)
+	if button == "RightButton" then
+		ToggleModifierMenu()
+	else
+		ToggleWindow()
+	end
+end
+
+local function RegisterTitan()
+	if titanObject then return titanObject end
+	if not LibStub then return end -- LibStub is a callable table, not a function
+	local ok, LDB = pcall(LibStub, "LibDataBroker-1.1", true)
+	if not ok or not LDB or not LDB.NewDataObject then return end
+	local existing = LDB.GetDataObjectByName and LDB:GetDataObjectByName(IOPEN.FULLNAME)
+	if existing then
+		titanObject = existing
+		return titanObject
+	end
+	-- TitanLDB looks up this plugin's .toc metadata (Version,
+	-- Notes) under obj.tocname or the object name; the object name
+	-- is the full display name, not the folder name, so without
+	-- tocname every lookup misses (the IGOLD lesson).
+	local okObj, obj = pcall(LDB.NewDataObject, LDB, IOPEN.FULLNAME, {
+		type = "data source",
+		tocname = ADDON,
+		text = "IOPEN",
+		label = "IOPEN",
+		icon = MINIMAP_ICON,
+		OnClick = function(frame, button) OnTitanClick(frame, button) end,
+		OnTooltipShow = function(tooltip) BuildTitanTooltip(tooltip) end,
+	})
+	if okObj and obj then titanObject = obj end
+	return titanObject
+end
+IOPEN.RegisterTitan = RegisterTitan
+
+--------------------------------------------------------------------------
 -- In-bag modifier-click fallback (Molinari-style): hold the chosen
 -- modifier and hover a bag item; a secure overlay arms over it and the
 -- modified click does the deed. Default Alt; /iopen ctrl, /iopen shift
@@ -1727,6 +1788,7 @@ events:SetScript("OnEvent", function(self, event)
 	if event == "PLAYER_LOGIN" then
 		RefreshSkills()
 		CreateMinimapButton()
+		RegisterTitan()
 		local db = DB()
 		-- What's New pattern (IRS shape): ONE chat line on the first
 		-- login after an update, account-wide, fresh installs silent.
