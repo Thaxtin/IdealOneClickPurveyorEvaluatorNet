@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.1"
+IOPEN.VERSION = "0.3.2"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Titan Panel polish: IOPEN now sits under Information in Titan's plugin list, under its full name, its name shows just once on the bar, and its right-click menu opens at the Titan button itself, with Titan's own display options in it alongside the bag-click choices. If you don't run Titan Panel, nothing changes."
+IOPEN.WHATSNEW = "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -843,8 +843,9 @@ end
 -- capped at what fits the page, oldest dropping off); About is
 -- built to the family master copy. The skin is the container's
 -- family panel (v0.1.5): IRS's marble background under IDLE's gold
--- border, the WHITE8X8 opacity underlay, the deep-red header
--- banner with the version read from the .toc.
+-- border, the WHITE8X8 opacity underlay, and (v0.3.2) the drawn
+-- family banner plate with the version read from the .toc, over
+-- the Ideal seal watermark.
 --------------------------------------------------------------------------
 local SECTIONS = {
 	{ key = "disenchant", title = "Disenchant" },
@@ -858,8 +859,8 @@ local SECTIONS = {
 -- v0.1.4); RefreshWindow grows the window past it when the At a
 -- Glance list runs longer, so no row ever spills off the bottom.
 local INFO_W, INFO_H = 500, 580
-local INFO_TAB_Y = -54        -- tab row top offset (under the title)
-local INFO_TEXT_TOP = -88     -- page region top offset (below tabs)
+local INFO_TAB_Y = -66        -- tab row top offset (below the banner plate, v0.3.2: the plate spans -8..-60)
+local INFO_TEXT_TOP = -100    -- page region top offset (below tabs)
 local INFO_TEXT_BOTTOM = 14   -- page region bottom margin
 local INFO_TEXT_W = INFO_W - 44
 local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
@@ -868,6 +869,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.2", "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them." },
 	{ "0.3.1", "Titan Panel polish: IOPEN now sits under Information in Titan's plugin list, under its full name, its name shows just once on the bar, and its right-click menu opens at the Titan button itself, with Titan's own display options in it alongside the bag-click choices. If you don't run Titan Panel, nothing changes." },
 	{ "0.3.0", "IOPEN now has a Titan Panel button, for players who run Titan Panel: it wears the golden key, a left click opens the window on At a Glance, and a right click chooses your bag-click modifier — the same menu as the golden key minimap button's. If you don't run Titan Panel, nothing changes." },
 	{ "0.2.2", "Your At a Glance rows now read as a comparison — the auction price, a Vs, and the disenchant value — and a footnote at the bottom of the tab explains the averages: every price is an average over the last 21 days, and disenchant values are expected values from the likely yields. The ~ is gone. On bag tooltips, every material in the disenchant breakdown now carries its own little icon, and the totals' (average*) asterisk points to that same footnote." },
@@ -1107,22 +1109,75 @@ local function CreateWindow()
 	window:Hide()
 	tinsert(UISpecialFrames, "IOPENFrame")
 
-	-- Header: the family's deep-red banner band (0.32, 0.07, 0.05 --
-	-- IDLE's exact values, the band IRS 1.6.15 adopted to match)
-	-- behind a gold title that carries the version read from the
-	-- .toc (IRS's header practice; HQ basics-pass rule, 2026-12-12:
-	-- every family window header shows its version, read from the
-	-- .toc Version field so it can never drift from the build).
-	local banner = window:CreateTexture(nil, "ARTWORK")
-	banner:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -10)
-	banner:SetPoint("TOPRIGHT", window, "TOPRIGHT", -14, -10)
-	banner:SetHeight(36)
-	banner:SetColorTexture(0.32, 0.07, 0.05, 0.92)
+	-- The watermark (v0.3.2; IRS 1.6.19/1.6.20 and IDLE's identical
+	-- assembly, copied exactly): the purpose-drawn Ideal seal
+	-- (IdealMark.tga, the bolder v2 drawing) ghosting behind the
+	-- panel's content over the backing -- 300x300 centred at
+	-- (0,-20), gold-tinted by vertex colour, alpha 0.14, at
+	-- ARTWORK sublevel 7, the layer IRS's live probes proved
+	-- paints over this client's backdrop stack while the OVERLAY
+	-- text and the child-frame pages stay above it.
+	local watermark = window:CreateTexture(nil, "ARTWORK")
+	watermark:SetSize(300, 300)
+	watermark:SetPoint("CENTER", 0, -20)
+	watermark:SetTexture("Interface\\AddOns\\IOPEN\\IdealMark")
+	watermark:SetVertexColor(1, 0.82, 0.35)
+	watermark:SetAlpha(0.14)
+	watermark:SetDrawLayer("ARTWORK", 7)
+	window._watermark = watermark
 
-	local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOP", 0, -21)
+	-- Header (v0.3.2): the family's DRAWN banner plate replaces
+	-- the flat colour band -- IdealBanner.tga (royal red, gold
+	-- pinstripes, diamond medallions in the caps), copied
+	-- byte-for-byte from IdealBranding, shown through the twins'
+	-- three texcoord slices at their exact geometry (IRS 1.6.23,
+	-- IDLE 1.4.1): fixed 104px caps carry the medallions, the
+	-- plain centre stretches between them, so resizing can never
+	-- distort the ornaments. No live centre diamonds and no
+	-- corner stamp -- both removed in the twins on Jason's
+	-- screenshot catches, not re-added here. IdealBanner.tga is
+	-- a NEW file: this build needs a full client restart on
+	-- install to catalogue it (a /reload is not enough).
+	local bannerPath = "Interface\\AddOns\\IOPEN\\IdealBanner"
+	local function BannerSlice(l, r)
+		local t = window:CreateTexture(nil, "ARTWORK")
+		t:SetTexture(bannerPath)
+		t:SetTexCoord(l, r, 0, 1)
+		t:SetHeight(52)
+		return t
+	end
+	local bLeft = BannerSlice(0, 0.125)
+	bLeft:SetPoint("TOPLEFT", window, "TOPLEFT", 20, -8)
+	bLeft:SetWidth(104)
+	local bRight = BannerSlice(0.875, 1)
+	bRight:SetPoint("TOPRIGHT", window, "TOPRIGHT", -20, -8)
+	bRight:SetWidth(104)
+	local bCenter = BannerSlice(0.125, 0.875)
+	bCenter:SetPoint("TOPLEFT", bLeft, "TOPRIGHT", 0, 0)
+	bCenter:SetPoint("TOPRIGHT", bRight, "TOPLEFT", 0, 0)
+	window._bannerSlices = { left = bLeft, center = bCenter, right = bRight }
+
+	-- The title rides OVER the plate (the art carries no text):
+	-- the full name + the version read from the .toc (IRS's
+	-- header practice; HQ basics-pass rule, 2026-12-12: every
+	-- family window header shows its version, read from the
+	-- .toc Version field so it can never drift from the build),
+	-- in Cinzel Bold 20 -- the family's title font (IRS 1.6.29,
+	-- IDLE 1.4.6), shipped in the folder -- metallic gold
+	-- (0.83, 0.69, 0.22), anchored TOP (0,-17), the twins'
+	-- settled mark. Defensive, their pattern verbatim: if the
+	-- font file ever fails to load, SetFont returns false and
+	-- the title falls back to the stock large font instead of
+	-- going blank.
+	local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	window._titleCinzel = title:SetFont(
+		"Interface\\AddOns\\IOPEN\\CinzelBold.ttf", 20, "")
+	if not window._titleCinzel then
+		title:SetFontObject("GameFontNormalLarge")
+	end
+	title:SetPoint("TOP", window, "TOP", 0, -17)
 	title:SetText(IOPEN.FULLNAME .. " (IOPEN) v" .. HeaderVersion())
-	title:SetTextColor(1, 0.82, 0)
+	title:SetTextColor(0.83, 0.69, 0.22)
 	window._title = title
 
 	local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
@@ -1530,7 +1585,8 @@ local function CreateMinimapButton()
 end
 
 --------------------------------------------------------------------------
--- Titan Panel plugin (v0.3.0, optional; menu fixes v0.3.1): a
+-- Titan Panel plugin (v0.3.0, optional; menu fixes v0.3.1;
+-- label field swap v0.3.2): a
 -- LibDataBroker object in the IGOLD family shape -- the same
 -- guarded LibStub acquisition and NewDataObject registration
 -- IGOLD's feed uses, so IOPEN loads and works identically when
@@ -1565,18 +1621,19 @@ end
 -- LDB display), the fallback is IOPEN's own tick menu, anchored
 -- to the clicked frame -- the anchor follows the door used.
 --
--- The plugin LIST entry (v0.3.1): TitanLDB.lua builds the
--- registry with menuText = obj.label or the object name. With no
--- label (see RegisterTitan), the entry is born as the full name;
--- FixTitanMenuText below additionally rewrites the registry
+-- The plugin LIST entry (v0.3.1; field swap v0.3.2):
+-- TitanLDB.lua builds the registry with menuText = obj.label
+-- or the object name. With the label restored (see
+-- RegisterTitan), the entry is born as the short name, and
+-- FixTitanMenuText below rewrites the registry
 -- Titan keeps (Titan_G.plugins.info[id], the very table the
 -- button frame holds) to the full name whenever it is found
 -- carrying anything else -- attempted after registration and on
 -- every PLAYER_ENTERING_WORLD, so no build of the registry can
 -- leave the short name in Titan's plugin list, its config page
 -- or the right-click menu's title. The bar itself never reads
--- menuText (it renders the object's text), so the bar shows
--- "IOPEN" while the lists carry the full name, like the rest of
+-- menuText (it renders the object's label), so the lists carry
+-- the full name while the bar shows the label, like the rest of
 -- the family. The category comes from the .toc's
 -- X-Category (TitanLDB reads it via the tocname lookup; IGOLD
 -- carries "Information" there) -- see IOPEN.toc.
@@ -1678,21 +1735,34 @@ local function RegisterTitan()
 	-- Notes) under obj.tocname or the object name; the object name
 	-- is the full display name, not the folder name, so without
 	-- tocname every lookup misses (the IGOLD lesson).
-	-- The name rides in TEXT alone, with NO label (v0.3.1): Titan's
-	-- bar composer (TitanLDB's UpdateButton into TitanTemplate's
-	-- SetButtonText) renders label .. ": " .. text, so v0.3.0's
-	-- label = text = "IOPEN" read "IOPEN: IOPEN" on the bar --
-	-- Jason's screenshot catch. IGOLD never doubles because its
-	-- text is real data beside its label; IOPEN has no data text,
-	-- its name IS its content, so the name lives in the one field.
-	-- (A label with no text would still render "IOPEN: " -- the
-	-- separator is appended to any non-empty label.) No label also
-	-- means TitanLDB's menuText = obj.label or name falls back to
-	-- the object name -- the full name -- in Titan's lists.
+	-- The name rides in the LABEL, with NO text field (v0.3.2,
+	-- reversing v0.3.1 on Jason's root-cause: "builder took out
+	-- the wrong IOPEN"). v0.3.1 removed the label to kill the
+	-- doubled bar name -- but the label is the field Titan's
+	-- Show Label Text control governs, and with no label the
+	-- control had nothing to attach to: its tick sat ticked in
+	-- one of Jason's screenshots and unticked in the other, same
+	-- menu, same session. The desk check against Titan 9.3.7's
+	-- composer (TitanLDB.lua's UpdateButton, read in source)
+	-- settles what the fields render: the ": " separator is
+	-- appended to ANY non-empty label without ever consulting
+	-- the text, so a label with the text absent and a label
+	-- with text = "" render identically -- the field is
+	-- therefore ABSENT, the minimal honest form the composer
+	-- supports -- and the bar shows the label followed by
+	-- Titan's separator with nothing after it: the same ": "
+	-- every label-carrying plugin wears (IGOLD renders
+	-- "IGOLD: <its gold figure>"; IOPEN has no figure, its
+	-- name is the whole content). What the swap buys back:
+	-- Show Label Text ticks honestly against a real label
+	-- (unticked, the bar shows the golden key alone), and
+	-- TitanLDB's menuText = obj.label or name is born as the
+	-- short name -- exactly the case FixTitanMenuText exists
+	-- to correct, the IGOLD-channel mechanism, unchanged.
 	local okObj, obj = pcall(LDB.NewDataObject, LDB, IOPEN.FULLNAME, {
 		type = "data source",
 		tocname = ADDON,
-		text = "IOPEN",
+		label = "IOPEN",
 		icon = MINIMAP_ICON,
 		OnClick = function(frame, button) OnTitanClick(frame, button) end,
 		OnTooltipShow = function(tooltip) BuildTitanTooltip(tooltip) end,
