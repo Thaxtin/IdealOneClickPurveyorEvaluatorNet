@@ -2,7 +2,7 @@
 ## Title: Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 ## Notes: Bag tooltips with average auction prices for disenchant items, lockboxes and Comprehension scrolls in WoW Forever, an At a Glance list, and one-click bag clicks. /iopen
 ## Author: Thaxtin
-## Version: 0.3.2
+## Version: 0.3.3
 ## IconTexture: Interface\AddOns\IOPEN\IdealSeal
 ## SavedVariables: IOPENDB
 ## OptionalDeps: Auctionator, Titan

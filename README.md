@@ -1,4 +1,4 @@
-**Status:** v0.3.2 built — in first-build testing, not published.
+**Status:** v0.3.3 built — in first-build testing, not published.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.

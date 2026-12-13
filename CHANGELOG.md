@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.3
+
+- The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more.
+
 ## 0.3.2
 
 - The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them.

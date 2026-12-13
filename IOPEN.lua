@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.2"
+IOPEN.VERSION = "0.3.3"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them."
+IOPEN.WHATSNEW = "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -869,6 +869,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.3", "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more." },
 	{ "0.3.2", "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them." },
 	{ "0.3.1", "Titan Panel polish: IOPEN now sits under Information in Titan's plugin list, under its full name, its name shows just once on the bar, and its right-click menu opens at the Titan button itself, with Titan's own display options in it alongside the bag-click choices. If you don't run Titan Panel, nothing changes." },
 	{ "0.3.0", "IOPEN now has a Titan Panel button, for players who run Titan Panel: it wears the golden key, a left click opens the window on At a Glance, and a right click chooses your bag-click modifier — the same menu as the golden key minimap button's. If you don't run Titan Panel, nothing changes." },
@@ -1162,21 +1163,44 @@ local function CreateWindow()
 	-- header practice; HQ basics-pass rule, 2026-12-12: every
 	-- family window header shows its version, read from the
 	-- .toc Version field so it can never drift from the build),
-	-- in Cinzel Bold 20 -- the family's title font (IRS 1.6.29,
+	-- in Cinzel Bold -- the family's title font (IRS 1.6.29,
 	-- IDLE 1.4.6), shipped in the folder -- metallic gold
-	-- (0.83, 0.69, 0.22), anchored TOP (0,-17), the twins'
-	-- settled mark. Defensive, their pattern verbatim: if the
-	-- font file ever fails to load, SetFont returns false and
-	-- the title falls back to the stock large font instead of
-	-- going blank.
+	-- (0.83, 0.69, 0.22). v0.3.3, from Jason's live catches on
+	-- 0.3.2: (1) the "(IOPEN)" parenthetical is OUT -- the
+	-- family title form is name + version, nothing else (his
+	-- "take IOPEN out of the banner" meant exactly this
+	-- string). (2) The title is CENTRED ON THE PLATE and
+	-- FITTED to it: the twins anchor TOP (0,-17) because
+	-- their names are short on their panels; IOPEN's title
+	-- at size 20 measures wider than this 500px window, so
+	-- 0.3.2's title rode the frame's top edge and spilled
+	-- past its left side. Here the title anchors by its
+	-- CENTRE to the plate's centre (the plate spans
+	-- -8..-60, so its centre is -34) and takes the largest
+	-- size, 20 down, whose measured width fits the plate's
+	-- span with margin to spare. Defensive, the twins'
+	-- pattern: if the font file ever fails to load, SetFont
+	-- returns false and the title falls back to the stock
+	-- large font instead of going blank -- and the fallback
+	-- is fitted by the same loop.
 	local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	window._titleCinzel = title:SetFont(
 		"Interface\\AddOns\\IOPEN\\CinzelBold.ttf", 20, "")
 	if not window._titleCinzel then
 		title:SetFontObject("GameFontNormalLarge")
 	end
-	title:SetPoint("TOP", window, "TOP", 0, -17)
-	title:SetText(IOPEN.FULLNAME .. " (IOPEN) v" .. HeaderVersion())
+	title:SetText(IOPEN.FULLNAME .. " v" .. HeaderVersion())
+	local fontPath, fontSize, fontFlags = title:GetFont()
+	local titleSize = fontSize or 20
+	local titleMaxW = INFO_W - 40 - 16 -- plate span (20px margins) less a small margin
+	while titleSize > 10 and title:GetStringWidth() > titleMaxW do
+		titleSize = titleSize - 1
+		if not (fontPath and title:SetFont(fontPath, titleSize, fontFlags or "")) then
+			break
+		end
+	end
+	window._titleSize = titleSize
+	title:SetPoint("CENTER", window, "TOP", 0, -34)
 	title:SetTextColor(0.83, 0.69, 0.22)
 	window._title = title
 
