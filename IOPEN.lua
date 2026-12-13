@@ -1,28 +1,36 @@
 -- Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 -- One window, three sections -- disenchant items, lockboxes, Comprehension
--- scrolls -- listing what is in your bags right now. A plain left click on
--- a row does the deed: one click, one item. Beside each item sits ONE
+-- scrolls -- listing what is in your bags right now. A click on a row
+-- starts the deed and a click on the item in your bags finishes it
+-- (two clicks); holding the chosen modifier and clicking an item in
+-- your bags does it in ONE click. Beside each item sits ONE
 -- comparison number: its average auction price (Auctionator's mean), with
 -- the vendor price as a quiet fallback when there is no auction data.
 -- Disenchant rows also show the expected value of what the disenchant
 -- yields, where verified yield data exists (see Data.lua).
 --
 -- Build pattern (verified in the 2026-12-05 virtual-container research;
--- the click recipe itself record-proven on Jason's live client by the
--- Add-on Testing Lab's iopen.clicks probe, 2026-12-12): SecureAction-
--- ButtonTemplate buttons armed with type="spell" + the spell NAME +
--- target-item "bag slot", registered for AnyDown -- this client's
--- ActionButtonUseKeyDown is 1, so the press-down is the only edge that
--- fires (all four AnyUp recipes recorded nothing). Attributes are
--- armed out of combat only, refresh on BAG_UPDATE_DELAYED, deferred
--- rebuild on PLAYER_REGEN_ENABLED, and a stale-slot check on every
--- click (copied from Disenchant Helper) so a click can never hit the
--- wrong item.
+-- the click recipes record-proven on Jason's live client by the
+-- Add-on Testing Lab's iopen.clicks probe, rounds 1-2, 2026-12-12/13):
+-- the WINDOW ROWS are SecureActionButtonTemplate buttons armed with
+-- type="spell" + the spell NAME + target-item "bag slot", registered
+-- for AnyDown -- this client's ActionButtonUseKeyDown is 1, so the
+-- press-down is the only edge that fires (all four AnyUp recipes
+-- recorded nothing). target-item parks the spell in targeting mode,
+-- so a row click is honestly two clicks: the row, then the item.
+-- The IN-BAG OVERLAY arms the Molinari shape instead (see
+-- ArmOverlayButton): a button sitting ON the bag slot, carrying the
+-- modified type attribute, target-bag/target-slot and the numeric
+-- spell ID -- the only one-click completion the probe ever recorded.
+-- Attributes are armed out of combat only, refresh on
+-- BAG_UPDATE_DELAYED, deferred rebuild on PLAYER_REGEN_ENABLED, and
+-- a stale-slot check on every click (copied from Disenchant Helper)
+-- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.1.5"
+IOPEN.VERSION = "0.1.6"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "The click works now -- one click in the window disenchants, opens or deciphers the item, fired on the press; bag clicks work with Bagnon, and the window wears the solid family panel."
+IOPEN.WHATSNEW = "Bag clicks now work in one click -- hold your chosen modifier and click the item once. The window's rows still take two clicks: click the row, then click the item in your bags."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -63,14 +71,15 @@ end
 
 --------------------------------------------------------------------------
 -- Bag-click modifier names (used by the window's options strip, the
--- in-bag fallback and the slash command alike). Up to v0.1.4 the
--- overlay armed modifier-prefixed attributes ("alt-type1" and kin);
--- the Lab-proven recipe (v0.1.5) arms the plain attributes instead --
--- the overlay only exists while the modifier is held, so the plain
--- arming IS the modified click. DisarmButton still clears the old
--- prefixed attributes so nothing stale survives an upgrade.
+-- in-bag fallback and the slash command alike). The overlay routes
+-- its click through the MODIFIED type attribute for the chosen
+-- modifier ("alt-type1" and kin) -- Molinari's shape, record-proven
+-- in the Lab's probe round 2 (2026-12-13); see ArmOverlayButton.
+-- DisarmButton clears every routed attribute, plain and prefixed
+-- alike, so no stale route survives a modifier switch or an upgrade.
 --------------------------------------------------------------------------
 local MODIFIER_LABEL = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift", CTRLALT = "Ctrl+Alt" }
+local MODIFIER_TYPE_ATTRIBUTE = { ALT = "alt-type1", CTRL = "ctrl-type1", SHIFT = "shift-type1", CTRLALT = "alt-ctrl-type1" }
 
 --------------------------------------------------------------------------
 -- Compatibility helpers (Forever is a 3.3.5a-based client, interface
@@ -429,7 +438,7 @@ local function RowTooltip(self)
 			elseif quality == 3 and itemID >= 200000 then
 				GameTooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
 			end
-			GameTooltip:AddLine("Click to disenchant.", 0.6, 0.6, 0.6)
+			GameTooltip:AddLine("Click, then click the item in your bags.", 0.6, 0.6, 0.6)
 		elseif action.section == "lockboxes" then
 			local price, isAverage = ComparisonPrice(itemID)
 			if price then
@@ -437,12 +446,11 @@ local function RowTooltip(self)
 			end
 			GameTooltip:AddLine("Lockpicking skill needed: " .. action.required, 1, 1, 1)
 			if action.kind == "key" then
-				local keyName = ItemInfo(action.keyID)
-				GameTooltip:AddLine("Click to use " .. (keyName or "your key") .. " on this box.", 0.6, 0.6, 0.6)
+				GameTooltip:AddLine("Click, then click the lockbox in your bags.", 0.6, 0.6, 0.6)
 			elseif action.kind == "itemself" then
 				GameTooltip:AddLine("Unlocked -- click to open.", 0.6, 0.6, 0.6)
 			else
-				GameTooltip:AddLine("Click to pick the lock.", 0.6, 0.6, 0.6)
+				GameTooltip:AddLine("Click, then click the lockbox in your bags.", 0.6, 0.6, 0.6)
 			end
 		elseif action.section == "scrolls" then
 			local price, isAverage = ComparisonPrice(itemID)
@@ -450,28 +458,37 @@ local function RowTooltip(self)
 				GameTooltip:AddLine((isAverage and "Average auction price: " or "Vendor price (no auction data): ") .. Money(price), 1, 0.82, 0)
 			end
 			GameTooltip:AddLine("Deciphering turns this into a random scroll of its tier (rank " .. action.tier .. ").", 1, 1, 1)
-			GameTooltip:AddLine("Click to comprehend.", 0.6, 0.6, 0.6)
+			GameTooltip:AddLine("Click, then click the scroll in your bags.", 0.6, 0.6, 0.6)
 		end
 	end
 	GameTooltip:Show()
 end
 
 --------------------------------------------------------------------------
--- Arming a secure button. Attributes are set ONLY out of combat.
--- The stale-slot PreClick check (Disenchant Helper's pattern): the click
--- first re-reads the bag slot; if it no longer holds the item the button
--- was armed for, the click is swallowed and the button disarmed.
+-- Arming a secure button -- this section arms the WINDOW ROWS. (The
+-- in-bag overlay has its own arming, ArmOverlayButton below: the
+-- Molinari shape the probe's round 2 proved is the one-click form.)
+-- Attributes are set ONLY out of combat. The stale-slot PreClick
+-- check (Disenchant Helper's pattern): the click first re-reads the
+-- bag slot; if it no longer holds the item the button was armed for,
+-- the click is swallowed and the button disarmed.
 --
--- THE CLICK RECIPE (v0.1.5) is the one the Add-on Testing Lab's
--- iopen.clicks probe record-proved on Jason's live client (2026-12-12,
--- FINDINGS-2026-12-12-jason-1837): type="spell" (NOT type1), the spell
--- NAME, target-item "bag slot" as the ONLY target attribute, and the
--- button registered RegisterForClicks("AnyDown"). The client's
--- ActionButtonUseKeyDown CVar reads 1, so the press-down is the only
--- edge that fires: all four AnyUp variants the probe tried (including
--- this addon's old type1 + target-bag/target-slot arming) recorded no
--- cast and no targeting -- the click fell through and merely picked
--- the item up. That was the dead-click bug of v0.1.2-v0.1.4.
+-- THE ROW CLICK RECIPE (v0.1.5, unchanged in v0.1.6) is the one the
+-- Add-on Testing Lab's iopen.clicks probe record-proved on Jason's
+-- live client (2026-12-12, FINDINGS-2026-12-12-jason-1837):
+-- type="spell" (NOT type1), the spell NAME, target-item "bag slot"
+-- as the ONLY target attribute, and the button registered
+-- RegisterForClicks("AnyDown"). The client's ActionButtonUseKeyDown
+-- CVar reads 1, so the press-down is the only edge that fires: all
+-- four AnyUp variants the probe tried (including this addon's old
+-- type1 + target-bag/target-slot arming) recorded no cast and no
+-- targeting -- the click fell through and merely picked the item up.
+-- That was the dead-click bug of v0.1.2-v0.1.4. Probe round 2
+-- (2026-12-13) settled what this recipe DOES: target-item parks the
+-- spell in targeting mode, so a row click is a two-click action --
+-- the row, then the item in the bags -- and no remote-button recipe
+-- completes in one click on this client. The rows keep the recipe
+-- and their wording now says the two clicks plainly.
 -- Key-item opens (type="item") were NOT probed; they ride the same
 -- AnyDown registration for consistency, and their proof is still owed
 -- in the in-game smoke test.
@@ -854,6 +871,7 @@ end
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.1.6", "Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags." },
 	{ "0.1.5", "The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list." },
 	{ "0.1.4", "Fixed: the What's New & About window — the text now fits inside it and the tabs sit where they belong." },
 	{ "0.1.3", "Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names." },
@@ -885,7 +903,7 @@ local function BuildAboutText()
 		.. "Ideal Reminder System (IRS) — Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.\n\n"
 		.. "Ideal Dungeon Level Explorer (IDLE) — dungeon timing at a glance: the level you can pick up all of its quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).\n\n"
 		.. "|cffffd200Notes:|r\n"
-		.. "Open the window with /iopen or the golden key minimap button. In the window, a plain click on an item disenchants it, opens it, or comprehends it — one click, one item. Hold Alt and click an item in your bags to do the same without opening the window (/iopen alt, ctrl, shift or ctrlalt changes the modifier).\n\n"
+		.. "Open the window with /iopen or the golden key minimap button. In the window, click a row and then click the item in your bags to disenchant it, open it, or comprehend it. Or hold Alt and click an item in your bags to do it in one click, without opening the window (/iopen alt, ctrl, shift or ctrlalt changes the modifier).\n\n"
 		.. "What changed in each build: see the What's New tab."
 end
 
@@ -1170,8 +1188,8 @@ end
 
 local function CreateOverlay()
 	overlay = CreateFrame("Button", "IOPENOverlay", UIParent, "SecureActionButtonTemplate")
-	-- AnyDown, the Lab-proven registration (see ArmButton) -- the
-	-- overlay fires on the press-down like the window rows do.
+	-- AnyDown, the Lab-proven registration (see ArmOverlayButton) --
+	-- the overlay fires on the press-down like the window rows do.
 	overlay:RegisterForClicks("AnyDown")
 	overlay:SetFrameStrata("TOOLTIP")
 	local highlight = overlay:CreateTexture(nil, "OVERLAY")
@@ -1184,14 +1202,68 @@ local function CreateOverlay()
 	return overlay
 end
 
+--------------------------------------------------------------------------
+-- Arming the OVERLAY (v0.1.6) -- the Molinari shape, and the proof
+-- behind it: the Add-on Testing Lab's iopen.clicks probe, round 2
+-- (2026-12-13, Jason's live client). No button sitting somewhere
+-- else completes in one click on this client: type="spell" +
+-- target-item (the rows' recipe) parks the spell in targeting mode
+-- for a second click, and plain type + target-bag/target-slot makes
+-- the game attempt the cast and refuse it outright
+-- (SPELLCAST_FAILED) -- even Molinari's own attributes refused when
+-- fired from a remote panel button (c8). The ONLY one-click
+-- completion in the records was Molinari's overlay: a button sitting
+-- ON the bag slot, Alt-clicked, cast started and succeeded with no
+-- targeting phase. So: on-slot geometry + Molinari's attribute set
+-- is the one-click shape this client honours. The watcher supplies
+-- the geometry (the overlay sits on the hovered slot); this arming
+-- supplies the attributes, copied from Molinari's shipped code:
+-- target-bag/target-slot, the NUMERIC spell ID in "spell", the
+-- click routed through the MODIFIED type attribute for the chosen
+-- modifier -- and target-item NEVER set. Every arm clears the full
+-- routed set first (DisarmButton), so no stale route survives a
+-- modifier switch or a target change.
+--------------------------------------------------------------------------
+local function ArmOverlayButton(button, bag, slot, itemID, action)
+	DisarmButton(button)
+	button._bag, button._slot, button._itemID, button._action = bag, slot, itemID, action
+	local typeAttribute = MODIFIER_TYPE_ATTRIBUTE[DB().modifier] or "alt-type1"
+	if action.kind == "spell" then
+		-- The numeric ID, gated on it being a number and the spell
+		-- being known: no proof the cast exists, no arm -- the same
+		-- honesty the rows apply when a spell name cannot be found.
+		if type(action.spell) ~= "number" or not SpellKnown(action.spell) then
+			DisarmButton(button)
+			return false
+		end
+		button:SetAttribute("target-bag", bag)
+		button:SetAttribute("target-slot", slot)
+		button:SetAttribute("spell", action.spell)
+		button:SetAttribute(typeAttribute, "spell")
+	elseif action.kind == "key" then
+		button:SetAttribute("target-bag", bag)
+		button:SetAttribute("target-slot", slot)
+		button:SetAttribute("item", "item:" .. action.keyID)
+		button:SetAttribute(typeAttribute, "item")
+	elseif action.kind == "itemself" then
+		-- An already-unlocked box: the click uses the item itself.
+		-- Molinari has no such case; it rides the same routed item
+		-- form, aimed by the "bag slot" item value, as the rows aim
+		-- theirs -- no target-bag/target-slot pair.
+		button:SetAttribute("item", bag .. " " .. slot)
+		button:SetAttribute(typeAttribute, "item")
+	else
+		DisarmButton(button)
+		return false
+	end
+	return true
+end
+
 local function ArmOverlay(bag, slot, itemID, action)
 	if InCombatLockdown() then return end
-	-- The proven recipe arms the PLAIN attributes (see ArmButton):
-	-- no modifier-prefixed move. The overlay is only shown while
-	-- the chosen modifier is held, so a plain click landing on it
-	-- is the modified click by construction. If ArmButton refused
-	-- (no spell name) there is nothing to fire: leave no target.
-	if not ArmButton(overlay, bag, slot, itemID, action) then
+	-- If ArmOverlayButton refused (no usable spell ID) there is
+	-- nothing to fire: leave no target.
+	if not ArmOverlayButton(overlay, bag, slot, itemID, action) then
 		overlayTarget = nil
 		return
 	end
@@ -1339,7 +1411,7 @@ SlashCmdList.IOPEN = function(msg)
 		Print("/iopen -- show or hide the window.")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
 		Print("Minimap button: the golden key opens or closes the window; middle-click or right-click it for What's New & About; hide it with 'Show the minimap button' in the options at the bottom of the window.")
-		Print("In the window, a plain click on an item disenchants it, opens it, or comprehends it -- one click, one item.")
+		Print("In the window, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
 	else
 		Print("Unknown option. /iopen help lists the options.")
 	end
