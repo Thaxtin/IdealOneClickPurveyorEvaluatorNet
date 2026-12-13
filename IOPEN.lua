@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.2.1"
+IOPEN.VERSION = "0.2.2"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "The numbers on your bag tooltips now wear proper coin icons and sit in a tidier layout — each material an item yields on the left with its price on the right, and the auction-versus-disenchant totals on their own lines so the comparison is easy to read. The figures in the At a Glance list carry the same coin icons."
+IOPEN.WHATSNEW = "Your At a Glance rows now read as a comparison — the auction price, a Vs, and the disenchant value — and a footnote at the bottom of the tab explains the averages: every price is an average over the last 21 days, and disenchant values are expected values from the likely yields. The ~ is gone. On bag tooltips, every material in the disenchant breakdown now carries its own little icon, and the totals' (average*) asterisk points to that same footnote."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -132,6 +132,43 @@ local function ItemInfo(itemID)
 	local name, _, quality, ilvl, _, _, _, _, equipLoc, texture, sellPrice, classID = getInfo(itemID)
 	if not name then return nil end
 	return name, quality, ilvl, sellPrice, classID, equipLoc, texture
+end
+
+-- The icon texture for an item ID (v0.2.2, for the material lines
+-- in the bag-tooltip breakdown): the client's dedicated icon
+-- lookup first (C_Item.GetItemIconByID, then the old global),
+-- the item-info texture as the last resort, every call
+-- pcall-isolated. An ID whose icon cannot be resolved returns
+-- nil and the caller prints the line WITHOUT an icon -- never a
+-- blank or question-mark texture.
+local function ItemIconTexture(itemID)
+	if not itemID then return nil end
+	if C_Item and C_Item.GetItemIconByID then
+		local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
+		if ok and icon then return icon end
+	end
+	if GetItemIcon then
+		local ok, icon = pcall(GetItemIcon, itemID)
+		if ok and icon then return icon end
+	end
+	local _, _, _, _, _, _, texture = ItemInfo(itemID)
+	return texture
+end
+
+-- The bag tooltip's line height, for sizing inline icons to the
+-- text they sit beside: the normal font's own size, read once.
+local tooltipIconSize
+local function TooltipIconSize()
+	if tooltipIconSize then return tooltipIconSize end
+	local size = 12
+	if GameFontNormal and GameFontNormal.GetFont then
+		local ok, _, fontSize = pcall(GameFontNormal.GetFont, GameFontNormal)
+		if ok and type(fontSize) == "number" and fontSize > 0 then
+			size = math.floor(fontSize)
+		end
+	end
+	tooltipIconSize = size
+	return size
 end
 
 local function ItemCount(itemID)
@@ -417,8 +454,22 @@ local function RowText(itemID, action, fontHeight)
 	if action.section == "disenchant" then
 		local _, quality, ilvl, _, classID = ItemInfo(itemID)
 		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
-		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
-		if deValue then parts[#parts + 1] = "DE ~" .. Money(deValue, fontHeight) end
+		-- v0.2.2: when BOTH figures exist the row reads as the
+		-- comparison it is -- price, a spaced "Vs", the disenchant
+		-- value (Jason's dictated shape: "AH 10s 98c  Vs  DE 12s
+		-- 88c"). A single figure keeps its plain form, no Vs. The
+		-- "~" that used to mark the DE figure is gone everywhere:
+		-- the expected-value meaning is carried by the At a Glance
+		-- footnote's words instead.
+		local priceText = price and ((isAverage and "AH " or "Vendor ") .. Money(price, fontHeight))
+		local deText = deValue and ("DE " .. Money(deValue, fontHeight))
+		if priceText and deText then
+			parts[#parts + 1] = priceText .. "  Vs  " .. deText
+		elseif priceText then
+			parts[#parts + 1] = priceText
+		elseif deText then
+			parts[#parts + 1] = deText
+		end
 		if quality == 3 and itemID >= 200000 then
 			parts[#parts + 1] = "DE value unknown"
 		end
@@ -453,7 +504,7 @@ local function RowTooltip(self)
 			local _, quality, ilvl, _, classID = ItemInfo(itemID)
 			local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
 			if deValue then
-				GameTooltip:AddLine("Expected disenchant value: ~" .. Money(deValue), 1, 0.82, 0)
+				GameTooltip:AddLine("Expected disenchant value: " .. Money(deValue), 1, 0.82, 0)
 			elseif quality == 3 and itemID >= 200000 then
 				GameTooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
 			end
@@ -513,6 +564,17 @@ end
 -- Money), and the block still ends with the hint and the explicit
 -- re-render (tooltip:Show(), Molinari's care) so the appended
 -- lines land in the frame the player sees.
+-- v0.2.2 (presentation only again, Jason's live notes on 0.2.1):
+-- every material line carries that material's own icon inline at
+-- its left, sized to the line's text height, resolved by
+-- ItemIconTexture (an unresolvable ID prints the line bare, never
+-- a placeholder texture); the totals labels are "(average*)" --
+-- the asterisk after the word, inside the parenthesis, Jason's
+-- ruled placement -- pointing at the At a Glance footnote that
+-- states the basis in words; and the "~" approximation marker is
+-- gone from every figure, its meaning carried by that footnote
+-- and the word "expected" instead. The "Vendor:" label is not an
+-- average and gets NO asterisk.
 --------------------------------------------------------------------------
 local TOOLTIP_HINT_VERBS = { "disenchant", "pick the lock", "unlock", "open", "comprehend" }
 
@@ -566,6 +628,14 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 				if materialName then
 					local left = FormatPlain(outcome.chance) .. "% " .. materialName
 						.. " x" .. FormatPlain((outcome.min + outcome.max) / 2)
+					-- v0.2.2: the material's own icon inline at
+					-- the line's left, sized to the text height.
+					-- No resolvable icon -> the line prints bare.
+					local icon = ItemIconTexture(outcome.id)
+					if icon then
+						local size = TooltipIconSize()
+						left = "|T" .. icon .. ":" .. size .. ":" .. size .. "|t " .. left
+					end
 					local unitPrice = AveragePrice(outcome.id)
 					if unitPrice then
 						tooltip:AddDoubleLine(left, Money(unitPrice), 1, 1, 1, 1, 1, 1)
@@ -588,22 +658,22 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 		-- item's price alone -- never an invented total.
 		local price, isAverage = ComparisonPrice(itemID)
 		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
-		local priceLabel = isAverage and "Auction (average):" or "Vendor:"
+		local priceLabel = isAverage and "Auction (average*):" or "Vendor:"
 		if price and deValue then
 			if deValue > price then
 				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
-				tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 0.82, 0, 1, 0.82, 0)
+				tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 0.82, 0, 1, 0.82, 0)
 			elseif price > deValue then
 				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 0.82, 0, 1, 0.82, 0)
-				tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 1, 1, 1, 1, 1)
+				tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 1, 1, 1, 1, 1)
 			else
 				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
-				tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 1, 1, 1, 1, 1)
+				tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 1, 1, 1, 1, 1)
 			end
 		elseif price then
 			tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
 		elseif deValue then
-			tooltip:AddDoubleLine("Disenchant (average):", "~" .. Money(deValue), 1, 1, 1, 1, 1, 1)
+			tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 1, 1, 1, 1, 1)
 		end
 		if noVerifiedYield then
 			tooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
@@ -798,6 +868,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.2.2", "Your At a Glance rows now read as a comparison — the auction price, a Vs, and the disenchant value — and a footnote at the bottom of the tab explains the averages: every price is an average over the last 21 days, and disenchant values are expected values from the likely yields. The ~ is gone. On bag tooltips, every material in the disenchant breakdown now carries its own little icon, and the totals' (average*) asterisk points to that same footnote." },
 	{ "0.2.1", "The numbers on your bag tooltips now wear proper coin icons and sit in a tidier layout — each material an item yields on the left with its price on the right, and the auction-versus-disenchant totals on their own lines so the comparison is easy to read. The figures in the At a Glance list carry the same coin icons." },
 	{ "0.2.0", "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before." },
 	{ "0.1.6", "Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags." },
@@ -984,8 +1055,9 @@ local function RefreshWindow()
 	end
 	-- The window is INFO_H tall at least; a longer At a Glance list
 	-- grows it (page content + the header band above the page + the
-	-- bottom margin), so nothing ever renders past the bottom edge.
-	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM))
+	-- bottom margin + room for the footnote under the list), so
+	-- nothing ever renders past the bottom edge.
+	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM + 18))
 end
 
 local function CreateWindow()
@@ -1173,6 +1245,22 @@ local function CreateWindow()
 	empty:SetText("Nothing to process right now.")
 	empty:Hide()
 	window._emptyText = empty
+
+	-- The footnote (v0.2.2), at the bottom of the At a Glance tab
+	-- and nowhere else: the one statement that sums up what
+	-- "average" means everywhere in the addon -- the rows on this
+	-- tab and the bag tooltips' "(average*)" totals alike. Small
+	-- and muted; it begins with "* " because the tooltips' asterisk
+	-- points here. RefreshWindow reserves room under the list for
+	-- it, so a long list grows the window instead of overrunning
+	-- the footnote.
+	local footnote = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	footnote:SetPoint("BOTTOMLEFT", glancePage, "BOTTOMLEFT", -10, 2)
+	footnote:SetWidth(INFO_TEXT_W)
+	footnote:SetJustifyH("LEFT")
+	footnote:SetTextColor(0.62, 0.60, 0.52)
+	footnote:SetText("* All prices are averages over the last 21 days. Disenchant values are expected values from the likely yields.")
+	window._footnote = footnote
 
 	do
 		-- Measure the rendered text and drop the OLDEST entry until
