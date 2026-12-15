@@ -1,10 +1,10 @@
+# Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
+
 **Status:** v0.3.6 pre-publish build — Titan Panel / LibDataBroker code separated into its own file (IOPEN_Titan.lua); behaviour unchanged, not published.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.
 - Equipment-set protection — waiting on a verified-safe check; left out rather than half-wired.
-
-# Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
 Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its average auction price — and a modifier-click in your bags that processes each in one click, for WoW Forever.
 
