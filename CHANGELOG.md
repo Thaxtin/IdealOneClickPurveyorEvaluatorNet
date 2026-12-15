@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.5-T (test build)
+
+- A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use.
+- Internal, test builds only: a lean diagnostic log now keeps short notes of anomalies only (errors, guard hits, unreadable values) in the saved settings, capped at 50 entries with the oldest dropping off. It changes nothing a player sees or clicks, and it is stripped from the release build.
+
 ## 0.3.4
 
 - The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed.

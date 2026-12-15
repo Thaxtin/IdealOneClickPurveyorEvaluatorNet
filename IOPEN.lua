@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.4"
+IOPEN.VERSION = "0.3.5-T"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed."
+IOPEN.WHATSNEW = "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -72,6 +72,51 @@ local function DB()
 	if type(IOPENDB.minimapAngle) ~= "number" then IOPENDB.minimapAngle = 200 end
 	if type(IOPENDB.minimapShow) ~= "boolean" then IOPENDB.minimapShow = true end
 	return IOPENDB
+end
+
+--------------------------------------------------------------------------
+-- Anomaly log (v0.3.5-T, TEST builds only -- stripped at release):
+-- the family rule is that a test build keeps quiet diagnostic notes
+-- BY DEFAULT, recording only anomalies -- guard hits, errors,
+-- secret or unreadable values, readings that surprise the addon --
+-- never a running commentary of ordinary events. The store is
+-- BOUNDED: IOPENDB.log holds at most LOG_CAP entries and the
+-- oldest fall off, because several addons can be test-logging on
+-- one machine at once and the real cost is SavedVariables file
+-- size, not play-time speed. The helper never throws, never
+-- prints, and touches no UI: a logging failure must never become
+-- the failure it was trying to record. Detail strings stay short
+-- (an item ID, a seam name) -- no dumps.
+--------------------------------------------------------------------------
+local LOG_CAP = 50
+local function NoteAnomaly(kind, detail)
+	local ok = pcall(function()
+		if type(IOPENDB) ~= "table" then return end
+		if type(IOPENDB.log) ~= "table" then IOPENDB.log = {} end
+		local log = IOPENDB.log
+		log[#log + 1] = {
+			t = (type(time) == "function" and time()) or 0,
+			k = tostring(kind),
+			d = tostring(detail):sub(1, 80),
+		}
+		while #log > LOG_CAP do table.remove(log, 1) end
+	end)
+	return ok
+end
+IOPEN.NoteAnomaly = NoteAnomaly
+IOPEN.LOG_CAP = LOG_CAP
+
+-- Secret-value check (family lesson, 2026-12-14): on this client
+-- ANY value the game API hands an addon is secret until proven
+-- plain, and the check comes before every use -- indexing,
+-- storing, AND comparing; even comparing a secret value throws.
+-- The checker itself may not exist on every build of the client,
+-- so its absence (or its own failure) reads as "not proven
+-- secret" and the caller carries on as before.
+local function IsSecretValue(value)
+	if type(issecretvalue) ~= "function" then return false end
+	local ok, secret = pcall(issecretvalue, value)
+	return ok and secret == true
 end
 
 --------------------------------------------------------------------------
@@ -125,11 +170,26 @@ local function ItemIDFromLink(link)
 end
 
 -- Returns name, quality, itemLevel, sellPrice, classID, equipLoc, texture
+-- The read is pcall-isolated (v0.3.5-T): classification leans on
+-- this helper everywhere, so a throwing item API must read as "no
+-- information" (the callers' ordinary nil path), never as an error
+-- escaping into a tooltip or a scan -- and the failure is noted in
+-- the anomaly log, as is any value the secrecy check flags: a
+-- secret name/quality/price cannot be compared or stored, so the
+-- item reads as unknown rather than poisoning its callers.
 local function ItemInfo(itemID)
 	if not itemID then return nil end
 	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	if not getInfo then return nil end
-	local name, _, quality, ilvl, _, _, _, _, equipLoc, texture, sellPrice, classID = getInfo(itemID)
+	local ok, name, _, quality, ilvl, _, _, _, _, equipLoc, texture, sellPrice, classID = pcall(getInfo, itemID)
+	if not ok then
+		NoteAnomaly("iteminfo-error", tostring(itemID))
+		return nil
+	end
+	if IsSecretValue(name) or IsSecretValue(quality) or IsSecretValue(sellPrice) then
+		NoteAnomaly("secret-iteminfo", tostring(itemID))
+		return nil
+	end
 	if not name then return nil end
 	return name, quality, ilvl, sellPrice, classID, equipLoc, texture
 end
@@ -148,7 +208,13 @@ local function IsSoulboundItem(itemID)
 	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	if not getInfo then return false end
 	local ok, bindType = pcall(function() return select(14, getInfo(itemID)) end)
-	if not ok then return false end
+	if not ok then
+		-- The read failing open is by design (see above), but it
+		-- is still an anomaly: the exclusion silently did not
+		-- apply to this item, and the log is how that surfaces.
+		NoteAnomaly("soulbound-read-failed", tostring(itemID))
+		return false
+	end
 	return bindType == 1
 end
 
@@ -307,7 +373,19 @@ local function AveragePrice(itemID)
 		local ok, result = pcall(function()
 			return db:GetMeanPrice(tostring(itemID), days)
 		end)
-		if ok and type(result) == "number" and result > 0 then value = result end
+		if not ok then
+			-- Auctionator's mean route throwing is an anomaly
+			-- (a nil result is not -- it just means no scan
+			-- data, the ordinary vendor-fallback case).
+			NoteAnomaly("meanprice-error", tostring(itemID))
+		elseif type(result) == "number" and result > 0 then
+			value = result
+		elseif result ~= nil then
+			-- A non-nil answer that is not a usable number:
+			-- the price is treated as unknown, as always, but
+			-- the shape is unexpected and gets noted.
+			NoteAnomaly("meanprice-nonnumber", tostring(itemID) .. ":" .. type(result))
+		end
 	end
 	priceCache[itemID] = { value = value, at = now }
 	return value
@@ -877,6 +955,9 @@ local function ArmButton(button, bag, slot, itemID, action)
 		if not spellName then
 			-- No name, no arm: a row that cannot act must not look
 			-- clickable (house rule: if it can be clicked, it works).
+			-- Classification only offers spells it believes are
+			-- known, so a nameless one here is an anomaly.
+			NoteAnomaly("arm-no-spellname", tostring(action.spell))
 			DisarmButton(button)
 			return false
 		end
@@ -921,6 +1002,10 @@ local function StaleCheck(self)
 	if not bag then return end
 	local link = BagItemLink(bag, slot)
 	if ItemIDFromLink(link) ~= itemID then
+		-- The stale-slot guard fired: the slot no longer holds
+		-- the item this button was armed for. The guard working
+		-- is ordinary; how often it has to work is worth a note.
+		NoteAnomaly("stale-slot", bag .. ":" .. slot .. ":" .. itemID)
 		DisarmButton(self)
 		pendingRefresh = true
 	end
@@ -976,6 +1061,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.5", "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use." },
 	{ "0.3.4", "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed." },
 	{ "0.3.3", "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more." },
 	{ "0.3.2", "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them." },
@@ -1539,8 +1625,9 @@ end
 -- a left drag can neither move it nor be mistaken for a click.
 -- The angle is saved account-wide, as before.
 -- The icon is the game's golden key (INV_Misc_Key_04 -- the same art
--- the .toc names, and the tooltip names the addon in full, so there
--- is no keyring confusion); the family seal is never button art.
+-- the .toc names, and the tooltip leads with the addon's short name
+-- and version, so there is no keyring confusion); the family seal
+-- is never button art.
 -- Hideable from the At a Glance tab's tick (house rule, 2026-12-05);
 -- /iopen is the way back in while it is hidden.
 --------------------------------------------------------------------------
@@ -1685,7 +1772,7 @@ local function CreateMinimapButton()
 
 	minimapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		GameTooltip:SetText(IOPEN.FULLNAME)
+		GameTooltip:SetText("IOPEN " .. HeaderVersion())
 		GameTooltip:AddLine("Left click: At a Glance", 1, 1, 1)
 		GameTooltip:AddLine("Right click: choose bag-click modifier", 1, 1, 1)
 		GameTooltip:AddLine("Middle-drag: move this button", 1, 1, 1)
@@ -1748,8 +1835,12 @@ end
 -- (MINIMAP_ICON) -- never the seal; LEFT click opens the window on
 -- At a Glance through ToggleWindow, the very path the minimap
 -- button's left click uses. The hover tooltip carries ONLY what
--- the addon is and its version: the full name and the version read
--- from the .toc. Nothing else.
+-- the addon is and its version: the short name and the version
+-- read from the .toc, nothing else (v0.3.5-T: the family mirror
+-- rule -- both button tooltips open with the short name + the
+-- version, so the Titan button and the minimap button read as
+-- two faces of the one addon; the full name still leads in
+-- Titan's plugin list via FixTitanMenuText below).
 --
 -- RIGHT click (v0.3.1, after Jason's live smoke of 0.3.0 -- the
 -- desk study read Titan Panel 9.3.7's own source, the version he
@@ -1793,7 +1884,7 @@ local titanObject = nil
 
 local function BuildTitanTooltip(tooltip)
 	if not tooltip or not tooltip.AddLine then return end
-	tooltip:AddLine(IOPEN.FULLNAME .. " " .. HeaderVersion())
+	tooltip:AddLine("IOPEN " .. HeaderVersion())
 end
 IOPEN.BuildTitanTooltip = BuildTitanTooltip
 
@@ -1991,7 +2082,11 @@ local function ArmOverlayButton(button, bag, slot, itemID, action)
 		-- The numeric ID, gated on it being a number and the spell
 		-- being known: no proof the cast exists, no arm -- the same
 		-- honesty the rows apply when a spell name cannot be found.
+		-- Classification gates on the same facts, so a refusal
+		-- here means the world changed between the two reads --
+		-- an anomaly, noted as such.
 		if type(action.spell) ~= "number" or not SpellKnown(action.spell) then
+			NoteAnomaly("overlay-arm-refused", tostring(action.spell))
 			DisarmButton(button)
 			return false
 		end
@@ -2012,6 +2107,10 @@ local function ArmOverlayButton(button, bag, slot, itemID, action)
 		button:SetAttribute("item", bag .. " " .. slot)
 		button:SetAttribute(typeAttribute, "item")
 	else
+		-- An action kind this arming does not know: Classify
+		-- only ever returns spell / key / itemself, so reaching
+		-- here means the classification shape changed under it.
+		NoteAnomaly("overlay-arm-unknown-kind", tostring(action.kind))
 		DisarmButton(button)
 		return false
 	end
