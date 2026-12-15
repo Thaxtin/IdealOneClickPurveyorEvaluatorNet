@@ -1,9 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
-## 0.3.5-T (test build)
+## 0.3.5 (pre-publish build)
 
 - A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use.
-- Internal, test builds only: a lean diagnostic log now keeps short notes of anomalies only (errors, guard hits, unreadable values) in the saved settings, capped at 50 entries with the oldest dropping off. It changes nothing a player sees or clicks, and it is stripped from the release build.
+- Internal, pre-publish builds only: a lean diagnostic log now keeps short notes of anomalies only (errors, guard hits, unreadable values) in the saved settings, capped at 50 entries with the oldest dropping off. It changes nothing a player sees or clicks, and it is stripped from the release build.
 
 ## 0.3.4
 

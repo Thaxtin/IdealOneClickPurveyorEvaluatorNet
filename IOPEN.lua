@@ -33,7 +33,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.5-T"
+IOPEN.VERSION = "0.3.5"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use."
 
@@ -75,7 +75,7 @@ local function DB()
 end
 
 --------------------------------------------------------------------------
--- Anomaly log (v0.3.5-T, TEST builds only -- stripped at release):
+-- Anomaly log (v0.3.5, pre-publish builds -- stripped at release):
 -- the family rule is that a test build keeps quiet diagnostic notes
 -- BY DEFAULT, recording only anomalies -- guard hits, errors,
 -- secret or unreadable values, readings that surprise the addon --
@@ -170,7 +170,7 @@ local function ItemIDFromLink(link)
 end
 
 -- Returns name, quality, itemLevel, sellPrice, classID, equipLoc, texture
--- The read is pcall-isolated (v0.3.5-T): classification leans on
+-- The read is pcall-isolated (v0.3.5): classification leans on
 -- this helper everywhere, so a throwing item API must read as "no
 -- information" (the callers' ordinary nil path), never as an error
 -- escaping into a tooltip or a scan -- and the failure is noted in
@@ -1836,7 +1836,7 @@ end
 -- At a Glance through ToggleWindow, the very path the minimap
 -- button's left click uses. The hover tooltip carries ONLY what
 -- the addon is and its version: the short name and the version
--- read from the .toc, nothing else (v0.3.5-T: the family mirror
+-- read from the .toc, nothing else (v0.3.5: the family mirror
 -- rule -- both button tooltips open with the short name + the
 -- version, so the Titan button and the minimap button read as
 -- two faces of the one addon; the full name still leads in

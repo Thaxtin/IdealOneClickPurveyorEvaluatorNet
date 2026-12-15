@@ -1,4 +1,4 @@
-**Status:** v0.3.5-T test build — button tooltip mirror fix + internal anomaly log (test builds only), not published.
+**Status:** v0.3.5 pre-publish build — button tooltip mirror fix + internal anomaly log (pre-publish builds only), not published.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.
