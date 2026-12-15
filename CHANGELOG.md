@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.6 (pre-publish build)
+
+- A small internal tidy-up: the Titan Panel piece now sits in its own file (IOPEN_Titan.lua), apart from the rest of the addon, so a fault is easier to place — if it has nothing to do with Titan Panel, it isn't in that file. This is a restructure only: nothing changes in how the addon looks or works — same buttons, same numbers, same clicks, and the addon still shows as one entry in the AddOns list.
+
 ## 0.3.5 (pre-publish build)
 
 - A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use.

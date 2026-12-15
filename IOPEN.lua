@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.5"
+IOPEN.VERSION = "0.3.6"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use."
+IOPEN.WHATSNEW = "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -130,6 +130,7 @@ end
 -- alike, so no stale route survives a modifier switch or an upgrade.
 --------------------------------------------------------------------------
 local MODIFIER_LABEL = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift", CTRLALT = "Ctrl+Alt" }
+IOPEN.MODIFIER_LABEL = MODIFIER_LABEL -- the Titan file's menu radios read the same labels
 local MODIFIER_TYPE_ATTRIBUTE = { ALT = "alt-type1", CTRL = "ctrl-type1", SHIFT = "shift-type1", CTRLALT = "alt-ctrl-type1" }
 
 --------------------------------------------------------------------------
@@ -286,6 +287,7 @@ local function HeaderVersion()
 	end
 	return IOPEN.VERSION
 end
+IOPEN.HeaderVersion = HeaderVersion -- the Titan file's tooltip pulls the version from here
 
 -- Skill rank by skill-line ID (3012 Comprehension, 164 Blacksmithing).
 -- Forever moved skill lines into C_SkillInfo (ShatterBar / Molinari).
@@ -1061,6 +1063,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.6", "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
 	{ "0.3.5", "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use." },
 	{ "0.3.4", "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed." },
 	{ "0.3.3", "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more." },
@@ -1121,6 +1124,15 @@ local function SetModifier(key)
 	end
 	Print("Bag clicks now use " .. MODIFIER_LABEL[key] .. " + click.")
 end
+IOPEN.SetModifier = SetModifier -- the Titan file's menu radios select through here
+
+-- The current bag-click modifier, read-only: the Titan file's menu
+-- generator ticks its radios against this, so the saved setting has
+-- exactly one reader shape outside the core.
+local function CurrentModifier()
+	return DB().modifier
+end
+IOPEN.CurrentModifier = CurrentModifier
 
 local ApplyMinimapVisibility -- forward declaration (minimap section below)
 
@@ -1614,6 +1626,7 @@ local function ToggleWindow()
 		window:Show()
 	end
 end
+IOPEN.ToggleWindow = ToggleWindow -- the Titan button's left click opens the window through here
 
 --------------------------------------------------------------------------
 -- Minimap button (v0.1.1; the IRS/IDLE family pattern, hand-rolled,
@@ -1632,6 +1645,7 @@ end
 -- /iopen is the way back in while it is hidden.
 --------------------------------------------------------------------------
 local MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Key_04"
+IOPEN.MINIMAP_ICON = MINIMAP_ICON -- the Titan button wears the same golden key
 
 local minimapButton, minimapDragMoved = nil, false
 
@@ -1742,6 +1756,16 @@ local function ToggleModifierMenu(anchor)
 		modifierMenu:Show()
 	end
 end
+IOPEN.ToggleModifierMenu = ToggleModifierMenu -- the Titan button's fallback menu hangs through here
+
+-- Close our own tick menu if it is up: the Titan button's right
+-- click calls this before Titan's own menu opens, so the two menus
+-- never sit open at once (the v0.3.1 behaviour, kept in the core
+-- because the menu frame itself lives here).
+local function HideModifierMenu()
+	if modifierMenu and modifierMenu:IsShown() then modifierMenu:Hide() end
+end
+IOPEN.HideModifierMenu = HideModifierMenu
 
 local function CreateMinimapButton()
 	if minimapButton then return minimapButton end
@@ -1821,199 +1845,6 @@ local function CreateMinimapButton()
 	ApplyMinimapVisibility()
 	return minimapButton
 end
-
---------------------------------------------------------------------------
--- Titan Panel plugin (v0.3.0, optional; menu fixes v0.3.1;
--- label field swap v0.3.2): a
--- LibDataBroker object in the IGOLD family shape -- the same
--- guarded LibStub acquisition and NewDataObject registration
--- IGOLD's feed uses, so IOPEN loads and works identically when
--- Titan (or LDB) is absent: no object is created, nothing errors,
--- BugSack stays empty either way.
--- Jason's spec (settled 2026-12-13): the bar shows "IOPEN"; the
--- icon is the golden key, the SAME texture the minimap button uses
--- (MINIMAP_ICON) -- never the seal; LEFT click opens the window on
--- At a Glance through ToggleWindow, the very path the minimap
--- button's left click uses. The hover tooltip carries ONLY what
--- the addon is and its version: the short name and the version
--- read from the .toc, nothing else (v0.3.5: the family mirror
--- rule -- both button tooltips open with the short name + the
--- version, so the Titan button and the minimap button read as
--- two faces of the one addon; the full name still leads in
--- Titan's plugin list via FixTitanMenuText below).
---
--- RIGHT click (v0.3.1, after Jason's live smoke of 0.3.0 -- the
--- desk study read Titan Panel 9.3.7's own source, the version he
--- runs, beside IGOLD's shipped code):
--- Titan leaves LDB plugins to control their own menus, and its
--- current scheme is Titan_Menu.AddContextMenu(frame, generator)
--- (TitanMenu.lua): the menu opens AT the frame passed in -- the
--- Titan button itself, not up by the minimap -- the generator adds
--- the plugin's own items, and Titan then appends its standard
--- control vars itself (Show Icon / Show Label Text / Show Plugin
--- Text / Show Colored Text, Display on Right Side, Hide). IGOLD's
--- right click has run exactly this shape since its v0.2.2/v0.2.3;
--- IOPEN's generator adds the four bag-click modifiers as radios
--- (root:CreateRadio, the same call Titan's own selector helpers
--- make), each wired to SetModifier, the one door every modifier
--- surface uses. Before the menu opens, the hover tooltip is
--- hidden (IGOLD v0.2.3's live fix): Titan shows LDB hovers in its
--- own TitanPanelTooltip frame, and an unhidden tooltip sits over
--- the menu. Where Titan_Menu is absent (an older Titan, another
--- LDB display), the fallback is IOPEN's own tick menu, anchored
--- to the clicked frame -- the anchor follows the door used.
---
--- The plugin LIST entry (v0.3.1; field swap v0.3.2):
--- TitanLDB.lua builds the registry with menuText = obj.label
--- or the object name. With the label restored (see
--- RegisterTitan), the entry is born as the short name, and
--- FixTitanMenuText below rewrites the registry
--- Titan keeps (Titan_G.plugins.info[id], the very table the
--- button frame holds) to the full name whenever it is found
--- carrying anything else -- attempted after registration and on
--- every PLAYER_ENTERING_WORLD, so no build of the registry can
--- leave the short name in Titan's plugin list, its config page
--- or the right-click menu's title. The bar itself never reads
--- menuText (it renders the object's label), so the lists carry
--- the full name while the bar shows the label, like the rest of
--- the family. The category comes from the .toc's
--- X-Category (TitanLDB reads it via the tocname lookup; IGOLD
--- carries "Information" there) -- see IOPEN.toc.
---------------------------------------------------------------------------
-local titanObject = nil
-
-local function BuildTitanTooltip(tooltip)
-	if not tooltip or not tooltip.AddLine then return end
-	tooltip:AddLine("IOPEN " .. HeaderVersion())
-end
-IOPEN.BuildTitanTooltip = BuildTitanTooltip
-
--- IGOLD v0.2.3's exact pair of hides, guarded the same way: Titan's
--- own hover frame first, then the plain GameTooltip other LDB
--- displays use.
-local function HideHoverTooltips()
-	local titanTooltip = TitanPanelTooltip
-	if titanTooltip and type(titanTooltip.Hide) == "function" then
-		titanTooltip:Hide()
-	end
-	local gameTooltip = GameTooltip
-	if gameTooltip and type(gameTooltip.Hide) == "function" then
-		gameTooltip:Hide()
-	end
-end
-
-local TITAN_MODIFIER_ORDER = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
-
--- The generator Titan_Menu.AddContextMenu calls with the plugin
--- frame and the menu's root description: our items only -- Titan
--- appends its standard control vars after us. One radio per
--- modifier, ticked on the current one, each selecting through
--- SetModifier exactly as the minimap tick menu's rows do.
-local function TitanMenuGenerator(frame, root)
-	if not root then return end
-	local titanMenu = Titan_Menu
-	if titanMenu and type(titanMenu.AddText) == "function" then
-		titanMenu.AddText(root, "Bag clicks use:")
-	end
-	if type(root.CreateRadio) ~= "function" then return end
-	for _, key in ipairs(TITAN_MODIFIER_ORDER) do
-		root:CreateRadio(MODIFIER_LABEL[key],
-			function() return DB().modifier == key end,
-			function() SetModifier(key) end)
-	end
-end
-IOPEN.TitanMenuGenerator = TitanMenuGenerator
-
-local function OnTitanClick(frame, button)
-	if button == "RightButton" then
-		HideHoverTooltips()
-		local titanMenu = Titan_Menu
-		if type(titanMenu) == "table" and type(titanMenu.AddContextMenu) == "function" then
-			-- Never two menus at once: our own tick menu closes
-			-- as Titan's opens.
-			if modifierMenu and modifierMenu:IsShown() then modifierMenu:Hide() end
-			titanMenu.AddContextMenu(frame, TitanMenuGenerator)
-			return
-		end
-		-- Fallback: our own tick menu under the clicked frame.
-		ToggleModifierMenu(frame)
-	else
-		ToggleWindow()
-	end
-end
-
--- Rewrite the menu entry Titan registered for this plugin to the
--- full name (see the section header). Fully guarded: a silent
--- no-op wherever Titan or its registry is not there yet, so it is
--- safe to attempt at registration time and on every world entry;
--- the first attempt that finds the registry lands it, and later
--- attempts find it already correct.
-local function FixTitanMenuText()
-	local plugins = Titan_G and Titan_G.plugins
-	local info = plugins and plugins.info
-	local registry = info and info[IOPEN.FULLNAME]
-	if type(registry) ~= "table" then return end
-	if registry.menuText ~= IOPEN.FULLNAME then
-		registry.menuText = IOPEN.FULLNAME
-	end
-	if registry.menuText_NC ~= IOPEN.FULLNAME then
-		registry.menuText_NC = IOPEN.FULLNAME
-	end
-end
-IOPEN.FixTitanMenuText = FixTitanMenuText
-
-local function RegisterTitan()
-	if titanObject then return titanObject end
-	if not LibStub then return end -- LibStub is a callable table, not a function
-	local ok, LDB = pcall(LibStub, "LibDataBroker-1.1", true)
-	if not ok or not LDB or not LDB.NewDataObject then return end
-	local existing = LDB.GetDataObjectByName and LDB:GetDataObjectByName(IOPEN.FULLNAME)
-	if existing then
-		titanObject = existing
-		FixTitanMenuText()
-		return titanObject
-	end
-	-- TitanLDB looks up this plugin's .toc metadata (Version,
-	-- Notes) under obj.tocname or the object name; the object name
-	-- is the full display name, not the folder name, so without
-	-- tocname every lookup misses (the IGOLD lesson).
-	-- The name rides in the LABEL, with NO text field (v0.3.2,
-	-- reversing v0.3.1 on Jason's root-cause: "builder took out
-	-- the wrong IOPEN"). v0.3.1 removed the label to kill the
-	-- doubled bar name -- but the label is the field Titan's
-	-- Show Label Text control governs, and with no label the
-	-- control had nothing to attach to: its tick sat ticked in
-	-- one of Jason's screenshots and unticked in the other, same
-	-- menu, same session. The desk check against Titan 9.3.7's
-	-- composer (TitanLDB.lua's UpdateButton, read in source)
-	-- settles what the fields render: the ": " separator is
-	-- appended to ANY non-empty label without ever consulting
-	-- the text, so a label with the text absent and a label
-	-- with text = "" render identically -- the field is
-	-- therefore ABSENT, the minimal honest form the composer
-	-- supports -- and the bar shows the label followed by
-	-- Titan's separator with nothing after it: the same ": "
-	-- every label-carrying plugin wears (IGOLD renders
-	-- "IGOLD: <its gold figure>"; IOPEN has no figure, its
-	-- name is the whole content). What the swap buys back:
-	-- Show Label Text ticks honestly against a real label
-	-- (unticked, the bar shows the golden key alone), and
-	-- TitanLDB's menuText = obj.label or name is born as the
-	-- short name -- exactly the case FixTitanMenuText exists
-	-- to correct, the IGOLD-channel mechanism, unchanged.
-	local okObj, obj = pcall(LDB.NewDataObject, LDB, IOPEN.FULLNAME, {
-		type = "data source",
-		tocname = ADDON,
-		label = "IOPEN",
-		icon = MINIMAP_ICON,
-		OnClick = function(frame, button) OnTitanClick(frame, button) end,
-		OnTooltipShow = function(tooltip) BuildTitanTooltip(tooltip) end,
-	})
-	if okObj and obj then titanObject = obj end
-	if titanObject then FixTitanMenuText() end
-	return titanObject
-end
-IOPEN.RegisterTitan = RegisterTitan
 
 --------------------------------------------------------------------------
 -- In-bag modifier-click fallback (Molinari-style): hold the chosen
@@ -2231,7 +2062,11 @@ events:SetScript("OnEvent", function(self, event)
 	if event == "PLAYER_LOGIN" then
 		RefreshSkills()
 		CreateMinimapButton()
-		RegisterTitan()
+		-- The Titan/LDB registration lives in IOPEN_Titan.lua
+		-- (v0.3.6); the call stays here, at PLAYER_LOGIN, so the
+		-- timing is exactly as shipped -- guarded, so a build
+		-- without the Titan file loaded would simply skip it.
+		if IOPEN.RegisterTitan then IOPEN.RegisterTitan() end
 		local db = DB()
 		-- What's New pattern (IRS shape): ONE chat line on the first
 		-- login after an update, account-wide, fresh installs silent.
@@ -2245,8 +2080,9 @@ events:SetScript("OnEvent", function(self, event)
 		-- Titan registers its plugins around its own world entry;
 		-- with Titan in our OptionalDeps its handlers are in place
 		-- before ours, so by now the registry exists to be renamed.
-		-- Guarded and idempotent -- see FixTitanMenuText.
-		FixTitanMenuText()
+		-- Guarded and idempotent -- see FixTitanMenuText in
+		-- IOPEN_Titan.lua, where the Titan surface now lives.
+		if IOPEN.FixTitanMenuText then IOPEN.FixTitanMenuText() end
 	elseif event == "SKILL_LINES_CHANGED" then
 		RefreshSkills()
 		if window and window:IsShown() then RefreshWindow() end

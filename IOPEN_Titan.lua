@@ -1,0 +1,218 @@
+-- Ideal One-Click Purveyor, Evaluator & Net (IOPEN) -- Titan Panel piece.
+-- IOPEN_Titan.lua
+--
+-- The Titan Panel / LibDataBroker integration lives in its own file
+-- (family rule, 2026-12-15; split out of IOPEN.lua in v0.3.6, the
+-- IGOLD <Addon>_Titan.lua shape). It is NOT a load-on-demand addon:
+-- this file sits in the same addon folder, is listed in IOPEN.toc
+-- like any other file, and loads with the addon at login -- the
+-- addon still shows as ONE line in the AddOns list. The separation
+-- is organisation: if a fault has nothing to do with Titan, it is
+-- not in this file; if it does, this is exactly the file it is in.
+--
+-- This file reads no game state of its own: the bar label, tooltip
+-- content and click behaviour all pull from the core's functions
+-- (IOPEN.ToggleWindow, IOPEN.ToggleModifierMenu, IOPEN.SetModifier,
+-- IOPEN.HeaderVersion, IOPEN.CurrentModifier, IOPEN.MODIFIER_LABEL,
+-- IOPEN.MINIMAP_ICON), so there is one source of truth and the two
+-- surfaces can never disagree. It is self-guarded: when LibStub /
+-- LibDataBroker (or Titan) is absent, RegisterTitan registers
+-- nothing and no code path runs -- the guard is the plain presence
+-- check plus the pcall acquisition, exactly as shipped since
+-- v0.3.0. LibStub is a callable table on this client, never a
+-- function, so no type(LibStub) check belongs here.
+
+local ADDON, IOPEN = ...
+
+--------------------------------------------------------------------------
+-- Titan Panel plugin (v0.3.0, optional; menu fixes v0.3.1;
+-- label field swap v0.3.2; split into this file in v0.3.6): a
+-- LibDataBroker object in the IGOLD family shape -- the same
+-- guarded LibStub acquisition and NewDataObject registration
+-- IGOLD's feed uses, so IOPEN loads and works identically when
+-- Titan (or LDB) is absent: no object is created, nothing errors,
+-- BugSack stays empty either way.
+-- Jason's spec (settled 2026-12-13): the bar shows "IOPEN"; the
+-- icon is the golden key, the SAME texture the minimap button uses
+-- (IOPEN.MINIMAP_ICON) -- never the seal; LEFT click opens the window on
+-- At a Glance through IOPEN.ToggleWindow, the very path the minimap
+-- button's left click uses. The hover tooltip carries ONLY what
+-- the addon is and its version: the short name and the version
+-- read from the .toc, nothing else (v0.3.5: the family mirror
+-- rule -- both button tooltips open with the short name + the
+-- version, so the Titan button and the minimap button read as
+-- two faces of the one addon; the full name still leads in
+-- Titan's plugin list via FixTitanMenuText below).
+--
+-- RIGHT click (v0.3.1, after Jason's live smoke of 0.3.0 -- the
+-- desk study read Titan Panel 9.3.7's own source, the version he
+-- runs, beside IGOLD's shipped code):
+-- Titan leaves LDB plugins to control their own menus, and its
+-- current scheme is Titan_Menu.AddContextMenu(frame, generator)
+-- (TitanMenu.lua): the menu opens AT the frame passed in -- the
+-- Titan button itself, not up by the minimap -- the generator adds
+-- the plugin's own items, and Titan then appends its standard
+-- control vars itself (Show Icon / Show Label Text / Show Plugin
+-- Text / Show Colored Text, Display on Right Side, Hide). IGOLD's
+-- right click has run exactly this shape since its v0.2.2/v0.2.3;
+-- IOPEN's generator adds the four bag-click modifiers as radios
+-- (root:CreateRadio, the same call Titan's own selector helpers
+-- make), each wired to IOPEN.SetModifier, the one door every modifier
+-- surface uses. Before the menu opens, the hover tooltip is
+-- hidden (IGOLD v0.2.3's live fix): Titan shows LDB hovers in its
+-- own TitanPanelTooltip frame, and an unhidden tooltip sits over
+-- the menu. Where Titan_Menu is absent (an older Titan, another
+-- LDB display), the fallback is IOPEN's own tick menu, anchored
+-- to the clicked frame -- the anchor follows the door used.
+--
+-- The plugin LIST entry (v0.3.1; field swap v0.3.2):
+-- TitanLDB.lua builds the registry with menuText = obj.label
+-- or the object name. With the label restored (see
+-- RegisterTitan), the entry is born as the short name, and
+-- FixTitanMenuText below rewrites the registry
+-- Titan keeps (Titan_G.plugins.info[id], the very table the
+-- button frame holds) to the full name whenever it is found
+-- carrying anything else -- attempted after registration and on
+-- every PLAYER_ENTERING_WORLD, so no build of the registry can
+-- leave the short name in Titan's plugin list, its config page
+-- or the right-click menu's title. The bar itself never reads
+-- menuText (it renders the object's label), so the lists carry
+-- the full name while the bar shows the label, like the rest of
+-- the family. The category comes from the .toc's
+-- X-Category (TitanLDB reads it via the tocname lookup; IGOLD
+-- carries "Information" there) -- see IOPEN.toc.
+--------------------------------------------------------------------------
+local titanObject = nil
+
+local function BuildTitanTooltip(tooltip)
+	if not tooltip or not tooltip.AddLine then return end
+	tooltip:AddLine("IOPEN " .. IOPEN.HeaderVersion())
+end
+IOPEN.BuildTitanTooltip = BuildTitanTooltip
+
+-- IGOLD v0.2.3's exact pair of hides, guarded the same way: Titan's
+-- own hover frame first, then the plain GameTooltip other LDB
+-- displays use.
+local function HideHoverTooltips()
+	local titanTooltip = TitanPanelTooltip
+	if titanTooltip and type(titanTooltip.Hide) == "function" then
+		titanTooltip:Hide()
+	end
+	local gameTooltip = GameTooltip
+	if gameTooltip and type(gameTooltip.Hide) == "function" then
+		gameTooltip:Hide()
+	end
+end
+
+local TITAN_MODIFIER_ORDER = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
+
+-- The generator Titan_Menu.AddContextMenu calls with the plugin
+-- frame and the menu's root description: our items only -- Titan
+-- appends its standard control vars after us. One radio per
+-- modifier, ticked on the current one, each selecting through
+-- IOPEN.SetModifier exactly as the minimap tick menu's rows do.
+local function TitanMenuGenerator(frame, root)
+	if not root then return end
+	local titanMenu = Titan_Menu
+	if titanMenu and type(titanMenu.AddText) == "function" then
+		titanMenu.AddText(root, "Bag clicks use:")
+	end
+	if type(root.CreateRadio) ~= "function" then return end
+	for _, key in ipairs(TITAN_MODIFIER_ORDER) do
+		root:CreateRadio(IOPEN.MODIFIER_LABEL[key],
+			function() return IOPEN.CurrentModifier() == key end,
+			function() IOPEN.SetModifier(key) end)
+	end
+end
+IOPEN.TitanMenuGenerator = TitanMenuGenerator
+
+local function OnTitanClick(frame, button)
+	if button == "RightButton" then
+		HideHoverTooltips()
+		local titanMenu = Titan_Menu
+		if type(titanMenu) == "table" and type(titanMenu.AddContextMenu) == "function" then
+			-- Never two menus at once: our own tick menu closes
+			-- as Titan's opens.
+			IOPEN.HideModifierMenu()
+			titanMenu.AddContextMenu(frame, TitanMenuGenerator)
+			return
+		end
+		-- Fallback: our own tick menu under the clicked frame.
+		IOPEN.ToggleModifierMenu(frame)
+	else
+		IOPEN.ToggleWindow()
+	end
+end
+
+-- Rewrite the menu entry Titan registered for this plugin to the
+-- full name (see the section header). Fully guarded: a silent
+-- no-op wherever Titan or its registry is not there yet, so it is
+-- safe to attempt at registration time and on every world entry;
+-- the first attempt that finds the registry lands it, and later
+-- attempts find it already correct.
+local function FixTitanMenuText()
+	local plugins = Titan_G and Titan_G.plugins
+	local info = plugins and plugins.info
+	local registry = info and info[IOPEN.FULLNAME]
+	if type(registry) ~= "table" then return end
+	if registry.menuText ~= IOPEN.FULLNAME then
+		registry.menuText = IOPEN.FULLNAME
+	end
+	if registry.menuText_NC ~= IOPEN.FULLNAME then
+		registry.menuText_NC = IOPEN.FULLNAME
+	end
+end
+IOPEN.FixTitanMenuText = FixTitanMenuText
+
+local function RegisterTitan()
+	if titanObject then return titanObject end
+	if not LibStub then return end -- LibStub is a callable table, not a function
+	local ok, LDB = pcall(LibStub, "LibDataBroker-1.1", true)
+	if not ok or not LDB or not LDB.NewDataObject then return end
+	local existing = LDB.GetDataObjectByName and LDB:GetDataObjectByName(IOPEN.FULLNAME)
+	if existing then
+		titanObject = existing
+		FixTitanMenuText()
+		return titanObject
+	end
+	-- TitanLDB looks up this plugin's .toc metadata (Version,
+	-- Notes) under obj.tocname or the object name; the object name
+	-- is the full display name, not the folder name, so without
+	-- tocname every lookup misses (the IGOLD lesson).
+	-- The name rides in the LABEL, with NO text field (v0.3.2,
+	-- reversing v0.3.1 on Jason's root-cause: "builder took out
+	-- the wrong IOPEN"). v0.3.1 removed the label to kill the
+	-- doubled bar name -- but the label is the field Titan's
+	-- Show Label Text control governs, and with no label the
+	-- control had nothing to attach to: its tick sat ticked in
+	-- one of Jason's screenshots and unticked in the other, same
+	-- menu, same session. The desk check against Titan 9.3.7's
+	-- composer (TitanLDB.lua's UpdateButton, read in source)
+	-- settles what the fields render: the ": " separator is
+	-- appended to ANY non-empty label without ever consulting
+	-- the text, so a label with the text absent and a label
+	-- with text = "" render identically -- the field is
+	-- therefore ABSENT, the minimal honest form the composer
+	-- supports -- and the bar shows the label followed by
+	-- Titan's separator with nothing after it: the same ": "
+	-- every label-carrying plugin wears (IGOLD renders
+	-- "IGOLD: <its gold figure>"; IOPEN has no figure, its
+	-- name is the whole content). What the swap buys back:
+	-- Show Label Text ticks honestly against a real label
+	-- (unticked, the bar shows the golden key alone), and
+	-- TitanLDB's menuText = obj.label or name is born as the
+	-- short name -- exactly the case FixTitanMenuText exists
+	-- to correct, the IGOLD-channel mechanism, unchanged.
+	local okObj, obj = pcall(LDB.NewDataObject, LDB, IOPEN.FULLNAME, {
+		type = "data source",
+		tocname = ADDON,
+		label = "IOPEN",
+		icon = IOPEN.MINIMAP_ICON,
+		OnClick = function(frame, button) OnTitanClick(frame, button) end,
+		OnTooltipShow = function(tooltip) BuildTitanTooltip(tooltip) end,
+	})
+	if okObj and obj then titanObject = obj end
+	if titanObject then FixTitanMenuText() end
+	return titanObject
+end
+IOPEN.RegisterTitan = RegisterTitan

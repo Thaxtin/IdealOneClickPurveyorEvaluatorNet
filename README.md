@@ -1,4 +1,4 @@
-**Status:** v0.3.5 pre-publish build — button tooltip mirror fix + internal anomaly log (pre-publish builds only), not published.
+**Status:** v0.3.6 pre-publish build — Titan Panel / LibDataBroker code separated into its own file (IOPEN_Titan.lua); behaviour unchanged, not published.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.
@@ -11,7 +11,7 @@ Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Co
 ## Installation
 
 1. Download the zip and extract it so the files sit in a folder named `IOPEN` inside your WoW Forever addons folder: `World of Warcraft\_forever_\Interface\AddOns\IOPEN`
-2. The folder must contain `IOPEN.toc`, `Data.lua` and `IOPEN.lua` directly inside it (not inside another folder).
+2. The folder must contain `IOPEN.toc`, `Data.lua`, `IOPEN.lua` and `IOPEN_Titan.lua` directly inside it (not inside another folder).
 3. Restart the game or reload your UI, and enable **Ideal One-Click Purveyor, Evaluator & Net** on the addons screen.
 
 ## Features
