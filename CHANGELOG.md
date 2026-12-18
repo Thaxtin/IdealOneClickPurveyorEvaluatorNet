@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.7 (pre-publish build)
+
+- The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks.
+- Under the hood: the saved-settings global carries the full name too (IdealOneClickPurveyorEvaluatorNetDB), with a one-time copy-over the first time this build loads, so an existing modifier choice, minimap position and button visibility survive the rename untouched. The /iopen help line now reads its version from the same place every other surface does.
+
 ## 0.3.6 (pre-publish build)
 
 - A small internal tidy-up: the Titan Panel piece now sits in its own file (IOPEN_Titan.lua), apart from the rest of the addon, so a fault is easier to place — if it has nothing to do with Titan Panel, it isn't in that file. This is a restructure only: nothing changes in how the addon looks or works — same buttons, same numbers, same clicks, and the addon still shows as one entry in the AddOns list.

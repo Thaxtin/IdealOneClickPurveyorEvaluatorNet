@@ -4,7 +4,7 @@
 -- The Titan Panel / LibDataBroker integration lives in its own file
 -- (family rule, 2026-12-15; split out of IOPEN.lua in v0.3.6, the
 -- IGOLD <Addon>_Titan.lua shape). It is NOT a load-on-demand addon:
--- this file sits in the same addon folder, is listed in IOPEN.toc
+-- this file sits in the same addon folder, is listed in IdealOneClickPurveyorEvaluatorNet.toc
 -- like any other file, and loads with the addon at login -- the
 -- addon still shows as ONE line in the AddOns list. The separation
 -- is organisation: if a fault has nothing to do with Titan, it is
@@ -80,7 +80,7 @@ local ADDON, IOPEN = ...
 -- the full name while the bar shows the label, like the rest of
 -- the family. The category comes from the .toc's
 -- X-Category (TitanLDB reads it via the tocname lookup; IGOLD
--- carries "Information" there) -- see IOPEN.toc.
+-- carries "Information" there) -- see IdealOneClickPurveyorEvaluatorNet.toc.
 --------------------------------------------------------------------------
 local titanObject = nil
 

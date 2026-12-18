@@ -1,6 +1,6 @@
 # Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
-**Status:** v0.3.6 pre-publish build — Titan Panel / LibDataBroker code separated into its own file (IOPEN_Titan.lua); behaviour unchanged, not published.
+**Status:** v0.3.7 pre-publish build — the rename build: the addon folder, its .toc and the saved-settings global now carry the full name (IdealOneClickPurveyorEvaluatorNet / IdealOneClickPurveyorEvaluatorNetDB, with a one-time copy-over migration for existing settings); the /iopen help line reads its version from the .toc; behaviour otherwise unchanged, not published.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.
@@ -10,8 +10,8 @@ Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Co
 
 ## Installation
 
-1. Download the zip and extract it so the files sit in a folder named `IOPEN` inside your WoW Forever addons folder: `World of Warcraft\_forever_\Interface\AddOns\IOPEN`
-2. The folder must contain `IOPEN.toc`, `Data.lua`, `IOPEN.lua` and `IOPEN_Titan.lua` directly inside it (not inside another folder).
+1. Download the zip and extract it so the files sit in a folder named `IdealOneClickPurveyorEvaluatorNet` inside your WoW Forever addons folder: `World of Warcraft\_forever_\Interface\AddOns\IdealOneClickPurveyorEvaluatorNet`
+2. The folder must contain `IdealOneClickPurveyorEvaluatorNet.toc`, `Data.lua`, `IOPEN.lua` and `IOPEN_Titan.lua` directly inside it (not inside another folder). If you are updating from an older build, delete the old `IOPEN` folder from your AddOns folder — the addon lives under its full name now, and your settings carry across on their own.
 3. Restart the game or reload your UI, and enable **Ideal One-Click Purveyor, Evaluator & Net** on the addons screen.
 
 ## Features

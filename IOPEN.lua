@@ -33,9 +33,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.6"
+IOPEN.VERSION = "0.3.7"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks."
+IOPEN.WHATSNEW = "The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -63,15 +63,31 @@ IOPEN.Print = Print
 --------------------------------------------------------------------------
 -- Settings (account-wide, so the What's New line fires once per account)
 --------------------------------------------------------------------------
+-- One-time copy-over migration (v0.3.7; family rule 2026-12-15 --
+-- SavedVariables globals carry the addon's full name): settings used
+-- to live in the IOPENDB global; they now live in
+-- IdealOneClickPurveyorEvaluatorNetDB. On first load, if the new
+-- global is empty and the old one holds data, the data moves across
+-- BEFORE anything else reads it, so no existing setting is orphaned
+-- by the rename. Runs at file scope: SavedVariables are already in
+-- memory when this file executes, and nothing above this point has
+-- touched either global.
+if type(IOPENDB) == "table" and next(IOPENDB) ~= nil
+	and (type(IdealOneClickPurveyorEvaluatorNetDB) ~= "table"
+		or next(IdealOneClickPurveyorEvaluatorNetDB) == nil) then
+	IdealOneClickPurveyorEvaluatorNetDB = IOPENDB
+end
+
 local function DB()
-	IOPENDB = IOPENDB or {}
-	if IOPENDB.modifier ~= "ALT" and IOPENDB.modifier ~= "CTRL"
-		and IOPENDB.modifier ~= "SHIFT" and IOPENDB.modifier ~= "CTRLALT" then
-		IOPENDB.modifier = "ALT"
+	IdealOneClickPurveyorEvaluatorNetDB = IdealOneClickPurveyorEvaluatorNetDB or {}
+	local db = IdealOneClickPurveyorEvaluatorNetDB
+	if db.modifier ~= "ALT" and db.modifier ~= "CTRL"
+		and db.modifier ~= "SHIFT" and db.modifier ~= "CTRLALT" then
+		db.modifier = "ALT"
 	end
-	if type(IOPENDB.minimapAngle) ~= "number" then IOPENDB.minimapAngle = 200 end
-	if type(IOPENDB.minimapShow) ~= "boolean" then IOPENDB.minimapShow = true end
-	return IOPENDB
+	if type(db.minimapAngle) ~= "number" then db.minimapAngle = 200 end
+	if type(db.minimapShow) ~= "boolean" then db.minimapShow = true end
+	return db
 end
 
 --------------------------------------------------------------------------
@@ -80,7 +96,7 @@ end
 -- BY DEFAULT, recording only anomalies -- guard hits, errors,
 -- secret or unreadable values, readings that surprise the addon --
 -- never a running commentary of ordinary events. The store is
--- BOUNDED: IOPENDB.log holds at most LOG_CAP entries and the
+-- BOUNDED: IdealOneClickPurveyorEvaluatorNetDB.log holds at most LOG_CAP entries and the
 -- oldest fall off, because several addons can be test-logging on
 -- one machine at once and the real cost is SavedVariables file
 -- size, not play-time speed. The helper never throws, never
@@ -91,9 +107,9 @@ end
 local LOG_CAP = 50
 local function NoteAnomaly(kind, detail)
 	local ok = pcall(function()
-		if type(IOPENDB) ~= "table" then return end
-		if type(IOPENDB.log) ~= "table" then IOPENDB.log = {} end
-		local log = IOPENDB.log
+		if type(IdealOneClickPurveyorEvaluatorNetDB) ~= "table" then return end
+		if type(IdealOneClickPurveyorEvaluatorNetDB.log) ~= "table" then IdealOneClickPurveyorEvaluatorNetDB.log = {} end
+		local log = IdealOneClickPurveyorEvaluatorNetDB.log
 		log[#log + 1] = {
 			t = (type(time) == "function" and time()) or 0,
 			k = tostring(kind),
@@ -1063,6 +1079,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.7", "The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
 	{ "0.3.6", "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
 	{ "0.3.5", "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use." },
 	{ "0.3.4", "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed." },
@@ -1346,7 +1363,7 @@ local function CreateWindow()
 	local watermark = window:CreateTexture(nil, "ARTWORK")
 	watermark:SetSize(300, 300)
 	watermark:SetPoint("CENTER", 0, -20)
-	watermark:SetTexture("Interface\\AddOns\\IOPEN\\IdealMark")
+	watermark:SetTexture("Interface\\AddOns\\IdealOneClickPurveyorEvaluatorNet\\IdealMark")
 	watermark:SetVertexColor(1, 0.82, 0.35)
 	watermark:SetAlpha(0.14)
 	watermark:SetDrawLayer("ARTWORK", 7)
@@ -1364,7 +1381,7 @@ local function CreateWindow()
 	-- screenshot catches, not re-added here. IdealBanner.tga is
 	-- a NEW file: this build needs a full client restart on
 	-- install to catalogue it (a /reload is not enough).
-	local bannerPath = "Interface\\AddOns\\IOPEN\\IdealBanner"
+	local bannerPath = "Interface\\AddOns\\IdealOneClickPurveyorEvaluatorNet\\IdealBanner"
 	local function BannerSlice(l, r)
 		local t = window:CreateTexture(nil, "ARTWORK")
 		t:SetTexture(bannerPath)
@@ -1410,7 +1427,7 @@ local function CreateWindow()
 	-- is fitted by the same loop.
 	local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	window._titleCinzel = title:SetFont(
-		"Interface\\AddOns\\IOPEN\\CinzelBold.ttf", 20, "")
+		"Interface\\AddOns\\IdealOneClickPurveyorEvaluatorNet\\CinzelBold.ttf", 20, "")
 	if not window._titleCinzel then
 		title:SetFontObject("GameFontNormalLarge")
 	end
@@ -2105,7 +2122,7 @@ SlashCmdList.IOPEN = function(msg)
 	elseif msg == "alt" or msg == "ctrl" or msg == "shift" or msg == "ctrlalt" then
 		SetModifier(msg:upper())
 	elseif msg == "help" then
-		Print(IOPEN.FULLNAME .. " (IOPEN) " .. IOPEN.VERSION)
+		Print(IOPEN.FULLNAME .. " (IOPEN) " .. HeaderVersion())
 		Print("/iopen -- show or hide the window (it opens on At a Glance).")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
 		Print("Minimap button: left-click it for the window, right-click it to choose the bag-click modifier, middle-drag it to move it; hide it with 'Show the minimap button' at the top of the At a Glance tab.")
