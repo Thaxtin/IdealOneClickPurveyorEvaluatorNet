@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.8
+
+- Prices now come from whichever price add-on you run: Auctionator, AuctionMaster, Auctioneer and TradeSkillMaster are all supported, tried in that order, and every price is labelled with the add-on it came from — Auctionator average, AuctionMaster median, Auctioneer market, or TSM realm value. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone. With none of them installed, the vendor price is the fallback, as before.
+- Under the hood: the pre-publish diagnostic log is gone — the release build keeps no log of any kind, and a log saved by a test build is dropped the first time this build loads. Prices are looked up through one provider layer: an installed-but-broken price add-on is simply skipped for the next one, and can never break this addon.
+
 ## 0.3.7 (pre-publish build)
 
 - The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks.

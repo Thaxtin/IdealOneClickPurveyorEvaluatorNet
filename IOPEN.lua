@@ -10,9 +10,13 @@
 -- beside What's New and About. A click on a row starts the deed and
 -- a click on the item in your bags finishes it (two clicks);
 -- holding the chosen modifier and clicking an item in your bags
--- does it in ONE click. Every price is Auctionator's average (the
--- mean), with the vendor price as a quiet fallback when there is
--- no auction data -- a value that is not known is never invented.
+-- does it in ONE click. Every price comes from ONE price add-on --
+-- Auctionator's average, AuctionMaster's median, Auctioneer's
+-- market value or TradeSkillMaster's realm value, tried in that
+-- order (v0.3.8, the provider layer) -- and is labelled with the
+-- add-on it came from; prices are never blended across add-ons.
+-- The vendor price is the quiet fallback when no price add-on has
+-- a number -- a value that is not known is never invented.
 --
 -- Build pattern (verified in the 2026-12-05 virtual-container research;
 -- the click recipes record-proven on Jason's live client by the
@@ -33,9 +37,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.7"
+IOPEN.VERSION = "0.3.8"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks."
+IOPEN.WHATSNEW = "Prices now come from whichever price add-on you run — Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, tried in that order — and every price is labelled with the add-on it came from. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone, and the vendor price is still the fallback when none of them has a number."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -87,40 +91,20 @@ local function DB()
 	end
 	if type(db.minimapAngle) ~= "number" then db.minimapAngle = 200 end
 	if type(db.minimapShow) ~= "boolean" then db.minimapShow = true end
+	-- The pre-publish anomaly log is stripped in this shipping
+	-- build (v0.3.8): a log a test build saved is dropped here, so
+	-- the shipped SavedVariables carry no log footprint at all.
+	if db.log ~= nil then db.log = nil end
 	return db
 end
 
 --------------------------------------------------------------------------
--- Anomaly log (v0.3.5, pre-publish builds -- stripped at release):
--- the family rule is that a test build keeps quiet diagnostic notes
--- BY DEFAULT, recording only anomalies -- guard hits, errors,
--- secret or unreadable values, readings that surprise the addon --
--- never a running commentary of ordinary events. The store is
--- BOUNDED: IdealOneClickPurveyorEvaluatorNetDB.log holds at most LOG_CAP entries and the
--- oldest fall off, because several addons can be test-logging on
--- one machine at once and the real cost is SavedVariables file
--- size, not play-time speed. The helper never throws, never
--- prints, and touches no UI: a logging failure must never become
--- the failure it was trying to record. Detail strings stay short
--- (an item ID, a seam name) -- no dumps.
+-- (The pre-publish anomaly log that lived here was stripped for
+-- the shipping build, v0.3.8: no diagnostic logging of any kind
+-- ships. Its old call sites are plain control flow now -- a guard
+-- hit or a failed read is an ordinary outcome with an ordinary
+-- fallback, never an error and never a note.)
 --------------------------------------------------------------------------
-local LOG_CAP = 50
-local function NoteAnomaly(kind, detail)
-	local ok = pcall(function()
-		if type(IdealOneClickPurveyorEvaluatorNetDB) ~= "table" then return end
-		if type(IdealOneClickPurveyorEvaluatorNetDB.log) ~= "table" then IdealOneClickPurveyorEvaluatorNetDB.log = {} end
-		local log = IdealOneClickPurveyorEvaluatorNetDB.log
-		log[#log + 1] = {
-			t = (type(time) == "function" and time()) or 0,
-			k = tostring(kind),
-			d = tostring(detail):sub(1, 80),
-		}
-		while #log > LOG_CAP do table.remove(log, 1) end
-	end)
-	return ok
-end
-IOPEN.NoteAnomaly = NoteAnomaly
-IOPEN.LOG_CAP = LOG_CAP
 
 -- Secret-value check (family lesson, 2026-12-14): on this client
 -- ANY value the game API hands an addon is secret until proven
@@ -190,21 +174,19 @@ end
 -- The read is pcall-isolated (v0.3.5): classification leans on
 -- this helper everywhere, so a throwing item API must read as "no
 -- information" (the callers' ordinary nil path), never as an error
--- escaping into a tooltip or a scan -- and the failure is noted in
--- the anomaly log, as is any value the secrecy check flags: a
--- secret name/quality/price cannot be compared or stored, so the
--- item reads as unknown rather than poisoning its callers.
+-- escaping into a tooltip or a scan. A value the secrecy check
+-- flags is treated the same way: a secret name/quality/price
+-- cannot be compared or stored, so the item reads as unknown
+-- rather than poisoning its callers.
 local function ItemInfo(itemID)
 	if not itemID then return nil end
 	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	if not getInfo then return nil end
 	local ok, name, _, quality, ilvl, _, _, _, _, equipLoc, texture, sellPrice, classID = pcall(getInfo, itemID)
 	if not ok then
-		NoteAnomaly("iteminfo-error", tostring(itemID))
 		return nil
 	end
 	if IsSecretValue(name) or IsSecretValue(quality) or IsSecretValue(sellPrice) then
-		NoteAnomaly("secret-iteminfo", tostring(itemID))
 		return nil
 	end
 	if not name then return nil end
@@ -226,10 +208,8 @@ local function IsSoulboundItem(itemID)
 	if not getInfo then return false end
 	local ok, bindType = pcall(function() return select(14, getInfo(itemID)) end)
 	if not ok then
-		-- The read failing open is by design (see above), but it
-		-- is still an anomaly: the exclusion silently did not
-		-- apply to this item, and the log is how that surfaces.
-		NoteAnomaly("soulbound-read-failed", tostring(itemID))
+		-- The read failing open is by design (see above): the
+		-- exclusion simply does not apply to this item.
 		return false
 	end
 	return bindType == 1
@@ -361,71 +341,182 @@ local function Money(copper, fontHeight)
 end
 
 --------------------------------------------------------------------------
--- Prices. ONE comparison number per item: Auctionator's average (mean)
--- price; the vendor price is only a quiet fallback, never a second
--- column. Auctionator is an OPTIONAL dependency -- without it, or
--- without scan data, the vendor price is used and the addon still works.
--- The mean route is Auctionator's internal Database:GetMeanPrice, as
--- verified in Disenchantry's shipped code (2026-12-04 sweep, section
--- 2.2); the window length is Auctionator's own AUCTION_MEAN_DAYS_LIMIT
--- (default 21). Every call is pcall-isolated: a broken price addon can
--- never break this one.
+-- Prices (v0.3.8: the provider layer, ledger L39). ONE comparison
+-- number per item, from ONE price add-on: the engines are tried in
+-- a fixed order and the first that yields a number wins -- nothing
+-- is ever blended or averaged across engines. Every price carries
+-- its engine's label (SOURCE_LABEL below), and the disenchant
+-- expected value is priced by the SAME engine that priced the item
+-- (see ExpectedDisenchantValue). The vendor price is the labelled
+-- floor when no engine yields a number. All four engines are
+-- OPTIONAL dependencies: with none installed, or no data, the
+-- vendor price is used and the addon still works.
+-- An engine counts as present only if its API surface actually
+-- exists at call time; every route is guarded and pcall-isolated,
+-- so a listed-but-broken engine falls through to the next and can
+-- never break this addon. A provider failure is ordinary
+-- fall-through, not an anomaly.
+-- The shapes below are the studied Forever builds' own surfaces
+-- (files/plumbing-tables.md, Area 3, verified against the shipped
+-- code of each engine, 2026-12-18):
+--  * Auctionator: the internal Database:GetMeanPrice route, as
+--    before (verified in Disenchantry's shipped code, 2026-12-04
+--    sweep, section 2.2); the window length is Auctionator's own
+--    AUCTION_MEAN_DAYS_LIMIT (default 21).
+--  * AuctionMaster: AuctionMaster.API.GetUsualPrice, the author's
+--    documented API (API.md in the shipped build), existence-
+--    checked the author's own way; the item may be an ID, a link
+--    or an item string -- a link is passed when the caller has
+--    one, because equipment is priced per item level there.
+--    GetMarketPrice is the same function's pre-11.10.0 name and
+--    is accepted as API.md directs.
+--  * Auctioneer: AucAdvanced.API.GetMarketValue under pcall (it
+--    can error on its internal guards); it takes an item link
+--    (a bare item ID is converted by Auctioneer itself).
+--  * TradeSkillMaster: TSM_API.GetCustomPriceValue("DBMarket",
+--    itemString) under pcall, the item string from
+--    TSM_API.ToItemString(link), or the plain "i:<id>" form the
+--    shipped consumers use when no link is at hand. DBMarket is
+--    TSM's realm market value from its desktop app's feed.
 --------------------------------------------------------------------------
-local priceCache = {}
-local function AveragePrice(itemID)
-	local now = GetTime()
-	local cached = priceCache[itemID]
-	if cached and now - cached.at < 60 then return cached.value end
-	local value
+local function AuctionatorPrice(itemID)
 	local db = Auctionator and Auctionator.Database
-	if db and type(db.GetMeanPrice) == "function" then
-		local days = 21
-		local config = Auctionator.Config
-		if config and type(config.Get) == "function" and config.Options
-			and config.Options.AUCTION_MEAN_DAYS_LIMIT then
-			local ok, configured = pcall(config.Get, config.Options.AUCTION_MEAN_DAYS_LIMIT)
-			if ok and type(configured) == "number" and configured >= 1 then
-				days = math.floor(configured)
-			end
-		end
-		local ok, result = pcall(function()
-			return db:GetMeanPrice(tostring(itemID), days)
-		end)
-		if not ok then
-			-- Auctionator's mean route throwing is an anomaly
-			-- (a nil result is not -- it just means no scan
-			-- data, the ordinary vendor-fallback case).
-			NoteAnomaly("meanprice-error", tostring(itemID))
-		elseif type(result) == "number" and result > 0 then
-			value = result
-		elseif result ~= nil then
-			-- A non-nil answer that is not a usable number:
-			-- the price is treated as unknown, as always, but
-			-- the shape is unexpected and gets noted.
-			NoteAnomaly("meanprice-nonnumber", tostring(itemID) .. ":" .. type(result))
+	if not (db and type(db.GetMeanPrice) == "function") then return nil end
+	local days = 21
+	local config = Auctionator.Config
+	if config and type(config.Get) == "function" and config.Options
+		and config.Options.AUCTION_MEAN_DAYS_LIMIT then
+		local ok, configured = pcall(config.Get, config.Options.AUCTION_MEAN_DAYS_LIMIT)
+		if ok and type(configured) == "number" and configured >= 1 then
+			days = math.floor(configured)
 		end
 	end
-	priceCache[itemID] = { value = value, at = now }
-	return value
+	local ok, result = pcall(function()
+		return db:GetMeanPrice(tostring(itemID), days)
+	end)
+	if ok and type(result) == "number" and result > 0 then return result end
+	return nil
 end
 
--- The comparison number for an item: average auction price, else vendor.
--- Returns value, isAverage.
-local function ComparisonPrice(itemID)
-	local average = AveragePrice(itemID)
-	if average then return average, true end
-	local _, _, _, sellPrice = ItemInfo(itemID)
-	if sellPrice and sellPrice > 0 then return sellPrice, false end
-	return nil, false
+local function AuctionMasterPrice(itemID, itemLink)
+	local api = AuctionMaster and AuctionMaster.API
+	local fn = api and (api.GetUsualPrice or api.GetMarketPrice)
+	if type(fn) ~= "function" then return nil end
+	local ok, result = pcall(fn, itemLink or itemID)
+	if ok and type(result) == "number" and result > 0 then return result end
+	return nil
 end
+
+local function AuctioneerPrice(itemID, itemLink)
+	local api = AucAdvanced and AucAdvanced.API
+	if not api or type(api.GetMarketValue) ~= "function" then return nil end
+	local ok, result = pcall(api.GetMarketValue, itemLink or itemID)
+	if ok and type(result) == "number" and result > 0 then return result end
+	return nil
+end
+
+local function TSMPrice(itemID, itemLink)
+	if type(TSM_API) ~= "table" or type(TSM_API.GetCustomPriceValue) ~= "function" then return nil end
+	local itemString
+	if itemLink and type(TSM_API.ToItemString) == "function" then
+		local ok, converted = pcall(TSM_API.ToItemString, itemLink)
+		if ok and type(converted) == "string" then itemString = converted end
+	end
+	if not itemString then itemString = "i:" .. itemID end
+	local ok, result = pcall(TSM_API.GetCustomPriceValue, "DBMarket", itemString)
+	if ok and type(result) == "number" and result > 0 then return result end
+	return nil
+end
+
+-- The fixed preference order: the first engine that yields a
+-- number wins. Labels are the exact words every surface prints.
+local PROVIDERS = {
+	{ key = "auctionator", label = "Auctionator average", get = AuctionatorPrice },
+	{ key = "auctionmaster", label = "AuctionMaster median", get = AuctionMasterPrice },
+	{ key = "auctioneer", label = "Auctioneer market", get = AuctioneerPrice },
+	{ key = "tsm", label = "TSM realm value (desktop feed)", get = TSMPrice },
+}
+local SOURCE_LABEL = { vendor = "Vendor" }
+for _, provider in ipairs(PROVIDERS) do SOURCE_LABEL[provider.key] = provider.label end
+IOPEN.SOURCE_LABEL = SOURCE_LABEL
+
+-- Price lookups are cached for 60 seconds, as the old single-route
+-- cache was: chain results under the item ID, single-source
+-- results (the disenchant materials) under ID@source.
+local priceCache = {}
+local function CacheHit(key)
+	local cached = priceCache[key]
+	if cached and GetTime() - cached.at < 60 then return cached end
+	return nil
+end
+
+-- ProviderPrice(itemID, itemLink [, forcedSource]) -> value, source
+-- Without forcedSource, the chain runs in preference order. With
+-- one, ONLY that source is consulted ("vendor" prices at the
+-- item's vendor sell price): the disenchant side prices its
+-- materials through the item's own source, so one figure never
+-- mixes two engines' numbers.
+local function ProviderPrice(itemID, itemLink, forcedSource)
+	if forcedSource then
+		local hit = CacheHit(itemID .. "@" .. forcedSource)
+		if hit then return hit.value, forcedSource end
+		local value
+		if forcedSource == "vendor" then
+			local _, _, _, sellPrice = ItemInfo(itemID)
+			if sellPrice and sellPrice > 0 then value = sellPrice end
+		else
+			for _, provider in ipairs(PROVIDERS) do
+				if provider.key == forcedSource then
+					value = provider.get(itemID, itemLink)
+					break
+				end
+			end
+		end
+		priceCache[itemID .. "@" .. forcedSource] = { value = value, at = GetTime() }
+		return value, forcedSource
+	end
+	local hit = CacheHit(itemID)
+	if hit then return hit.value, hit.source end
+	local value, source
+	for _, provider in ipairs(PROVIDERS) do
+		value = provider.get(itemID, itemLink)
+		if value then
+			source = provider.key
+			break
+		end
+	end
+	priceCache[itemID] = { value = value, source = source, at = GetTime() }
+	return value, source
+end
+IOPEN.ProviderPrice = ProviderPrice
+
+-- The comparison number for an item: the winning engine's price,
+-- else the vendor floor. Returns value, source (a SOURCE_LABEL
+-- key: "auctionator", "auctionmaster", "auctioneer", "tsm" or
+-- "vendor"); value nil when no source has a number at all.
+local function ComparisonPrice(itemID, itemLink)
+	local value, source = ProviderPrice(itemID, itemLink)
+	if value then return value, source end
+	local vendor = ProviderPrice(itemID, nil, "vendor")
+	if vendor then return vendor, "vendor" end
+	return nil, nil
+end
+IOPEN.ComparisonPrice = ComparisonPrice
 
 --------------------------------------------------------------------------
 -- Expected disenchant value from the verified yield tables in Data.lua.
 -- Honesty rules (from the research, non-negotiable):
 --  * Forever rares (item ID >= 200000, quality 3) have NO verified yield
 --    data anywhere -- no value is shown for them.
---  * If any material in the yield has no average price, no value is
---    shown (an unpriced material is never silently counted as 0).
+--  * If any material in the yield has no price from the figure's
+--    own source, no value is shown (an unpriced material is never
+--    silently counted as 0, and no other engine's price is
+--    borrowed to fill the gap -- v0.3.8: one source per figure,
+--    nothing blended). Callers pass the source ComparisonPrice
+--    returned for the item: an engine-priced item pins the figure
+--    to that same engine; an item on the vendor floor (or with no
+--    price at all) takes the first engine that prices the whole
+--    yield, else the vendor floor prices the materials.
 --  * No table row for the item's quality/level -- no value.
 --------------------------------------------------------------------------
 local function YieldOutcomes(quality, ilvl, classID)
@@ -473,18 +564,41 @@ local function YieldOutcomes(quality, ilvl, classID)
 	return nil
 end
 
-local function ExpectedDisenchantValue(itemID, quality, ilvl, classID)
+-- Returns value, source: the source that priced the materials is
+-- returned with the figure, so callers label the figure with the
+-- engine that actually supplied it.
+local function ExpectedDisenchantValue(itemID, quality, ilvl, classID, source)
 	if quality == 3 and itemID >= 200000 then return nil end -- no verified yields
 	local outcomes = YieldOutcomes(quality, ilvl, classID)
 	if not outcomes then return nil end
-	local total = 0
-	for _, outcome in ipairs(outcomes) do
-		local price = AveragePrice(outcome.id)
-		if not price then return nil end
-		total = total + (outcome.chance / 100) * ((outcome.min + outcome.max) / 2) * price
+	local function totalFor(src)
+		local total = 0
+		for _, outcome in ipairs(outcomes) do
+			local price = ProviderPrice(outcome.id, nil, src)
+			if not price then return nil end
+			total = total + (outcome.chance / 100) * ((outcome.min + outcome.max) / 2) * price
+		end
+		if total <= 0 then return nil end
+		return math.floor(total + 0.5)
 	end
-	if total <= 0 then return nil end
-	return math.floor(total + 0.5)
+	if source and source ~= "vendor" then
+		-- An engine priced the item: the same engine prices the
+		-- yield, or there is no figure -- another engine's prices
+		-- are never borrowed into the comparison.
+		local value = totalFor(source)
+		if value then return value, source end
+		return nil
+	end
+	-- The item sits on the vendor floor (or has no price at all):
+	-- the first engine that prices the WHOLE yield supplies the
+	-- figure (never a mix), else the vendor floor prices it.
+	for _, provider in ipairs(PROVIDERS) do
+		local value = totalFor(provider.key)
+		if value then return value, provider.key end
+	end
+	local value = totalFor("vendor")
+	if value then return value, "vendor" end
+	return nil
 end
 
 --------------------------------------------------------------------------
@@ -607,12 +721,12 @@ end
 --------------------------------------------------------------------------
 -- Row text: the comparison, in one short line.
 --------------------------------------------------------------------------
-local function RowText(itemID, action, fontHeight)
-	local price, isAverage = ComparisonPrice(itemID)
+local function RowText(itemID, action, fontHeight, itemLink)
+	local price, source = ComparisonPrice(itemID, itemLink)
 	local parts = {}
 	if action.section == "disenchant" then
 		local _, quality, ilvl, _, classID = ItemInfo(itemID)
-		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
+		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID, source)
 		-- v0.2.2: when BOTH figures exist the row reads as the
 		-- comparison it is -- price, a spaced "Vs", the disenchant
 		-- value (Jason's dictated shape: "AH 10s 98c  Vs  DE 12s
@@ -620,7 +734,10 @@ local function RowText(itemID, action, fontHeight)
 		-- "~" that used to mark the DE figure is gone everywhere:
 		-- the expected-value meaning is carried by the At a Glance
 		-- footnote's words instead.
-		local priceText = price and ((isAverage and "AH " or "Vendor ") .. Money(price, fontHeight))
+		-- The row stays compact (v0.3.8): "AH" for any engine's
+		-- price, "Vendor" for the floor -- the row's tooltip and
+		-- the At a Glance footnote name the exact source.
+		local priceText = price and (((source == "vendor") and "Vendor " or "AH ") .. Money(price, fontHeight))
 		local deText = deValue and ("DE " .. Money(deValue, fontHeight))
 		if priceText and deText then
 			parts[#parts + 1] = priceText .. "  Vs  " .. deText
@@ -633,7 +750,7 @@ local function RowText(itemID, action, fontHeight)
 			parts[#parts + 1] = "DE value unknown"
 		end
 	elseif action.section == "lockboxes" then
-		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
+		if price then parts[#parts + 1] = ((source == "vendor") and "Vendor " or "AH ") .. Money(price, fontHeight) end
 		if action.kind == "spell" then
 			parts[#parts + 1] = "Pick Lock " .. action.required
 		elseif action.kind == "key" then
@@ -648,7 +765,7 @@ local function RowText(itemID, action, fontHeight)
 			parts[#parts + 1] = "Skill " .. action.required
 		end
 	elseif action.section == "scrolls" then
-		if price then parts[#parts + 1] = (isAverage and "AH " or "Vendor ") .. Money(price, fontHeight) end
+		if price then parts[#parts + 1] = ((source == "vendor") and "Vendor " or "AH ") .. Money(price, fontHeight) end
 		parts[#parts + 1] = "Tier " .. action.tier
 	end
 	return table.concat(parts, "  ")
@@ -661,14 +778,18 @@ local function RowTooltip(self)
 	GameTooltip:SetBagItem(bag, slot)
 	if action then
 		if action.section == "disenchant" then
-			local price, isAverage = ComparisonPrice(itemID)
+			local price, source = ComparisonPrice(itemID, BagItemLink(bag, slot))
 			if price then
-				GameTooltip:AddLine((isAverage and "Average auction price: " or "Vendor price (no auction data): ") .. Money(price), 1, 0.82, 0)
+				GameTooltip:AddLine(((source == "vendor") and "Vendor price (no auction data): " or (SOURCE_LABEL[source] .. ": ")) .. Money(price), 1, 0.82, 0)
 			end
 			local _, quality, ilvl, _, classID = ItemInfo(itemID)
-			local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
+			local deValue, deSource = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID, source)
 			if deValue then
-				GameTooltip:AddLine("Expected disenchant value: " .. Money(deValue), 1, 0.82, 0)
+				if deSource and deSource ~= source then
+					GameTooltip:AddLine("Expected disenchant value (" .. SOURCE_LABEL[deSource] .. "): " .. Money(deValue), 1, 0.82, 0)
+				else
+					GameTooltip:AddLine("Expected disenchant value: " .. Money(deValue), 1, 0.82, 0)
+				end
 			elseif quality == 3 and itemID >= 200000 then
 				GameTooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
 			end
@@ -676,9 +797,9 @@ local function RowTooltip(self)
 				GameTooltip:AddLine("Click, then click the item in your bags.", 0.6, 0.6, 0.6)
 			end
 		elseif action.section == "lockboxes" then
-			local price, isAverage = ComparisonPrice(itemID)
+			local price, source = ComparisonPrice(itemID, BagItemLink(bag, slot))
 			if price then
-				GameTooltip:AddLine((isAverage and "Average auction price (unopened): " or "Vendor price (no auction data): ") .. Money(price), 1, 0.82, 0)
+				GameTooltip:AddLine(((source == "vendor") and "Vendor price (no auction data): " or (SOURCE_LABEL[source] .. " (unopened): ")) .. Money(price), 1, 0.82, 0)
 			end
 			GameTooltip:AddLine("Lockpicking skill needed: " .. action.required, 1, 1, 1)
 			-- Informational rows (v0.3.4) carry no click wording:
@@ -694,9 +815,9 @@ local function RowTooltip(self)
 				end
 			end
 		elseif action.section == "scrolls" then
-			local price, isAverage = ComparisonPrice(itemID)
+			local price, source = ComparisonPrice(itemID, BagItemLink(bag, slot))
 			if price then
-				GameTooltip:AddLine((isAverage and "Average auction price: " or "Vendor price (no auction data): ") .. Money(price), 1, 0.82, 0)
+				GameTooltip:AddLine(((source == "vendor") and "Vendor price (no auction data): " or (SOURCE_LABEL[source] .. ": ")) .. Money(price), 1, 0.82, 0)
 			end
 			GameTooltip:AddLine("Deciphering turns this into a random scroll of its tier (rank " .. action.tier .. ").", 1, 1, 1)
 			if not self._info then
@@ -758,13 +879,23 @@ end
 -- the hint line -- the action -- stays with the characters who
 -- can perform it. ClassifyEntry makes the call; AppendBagTooltip
 -- prints the block either way and the hint only with an action.
+-- v0.3.8 (the provider layer): the "(average*)" totals labels are
+-- gone -- they named Auctionator's basis, and Auctionator is now
+-- one of four engines. The totals carry the winning source's own
+-- label instead (the price line is the label itself; the
+-- disenchant line names its source in brackets), and the At a
+-- Glance footnote is the legend that explains the labels.
 --------------------------------------------------------------------------
 local TOOLTIP_HINT_VERBS = { "disenchant", "pick the lock", "unlock", "open", "comprehend" }
 
 -- Lines only IOPEN's block prints, for dedupe when the block
 -- carries no hint (informational blocks, v0.3.4).
 local TOOLTIP_BLOCK_MARKERS = {
-	"(average*)",
+	"Auctionator average",
+	"AuctionMaster median",
+	"Auctioneer market",
+	"TSM realm value (desktop feed)",
+	"Disenchant (",
 	"This Forever rare has no verified disenchant yield data.",
 	"Comprehension tier:",
 	"Lockpicking skill needed:",
@@ -804,6 +935,10 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 	-- fuse with whatever another addon printed above them (the
 	-- v0.2.0 block ran straight on, cramped -- Jason's smoke read).
 	tooltip:AddLine(" ")
+	-- The item's own price and source, resolved once: the
+	-- breakdown's material prices and the disenchant total are
+	-- priced by this same source (v0.3.8, one source per figure).
+	local price, source = ComparisonPrice(itemID, BagItemLink(bag, slot))
 	if entry.section == "disenchant" then
 		local _, quality, ilvl, _, classID = ItemInfo(itemID)
 		-- Forever rares have NO verified yield data (the rule in
@@ -814,6 +949,13 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 		local outcomes
 		if quality and not noVerifiedYield then
 			outcomes = YieldOutcomes(quality, ilvl, classID)
+		end
+		-- The disenchant total, computed before the breakdown so
+		-- the breakdown's unit prices come from the same source
+		-- that priced the total (deSource).
+		local deValue, deSource
+		if quality then
+			deValue, deSource = ExpectedDisenchantValue(itemID, quality, ilvl, classID, source)
 		end
 		if outcomes then
 			-- The breakdown, one double line per expected material:
@@ -834,7 +976,8 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 						local size = TooltipIconSize()
 						left = "|T" .. icon .. ":" .. size .. ":" .. size .. "|t " .. left
 					end
-					local unitPrice = AveragePrice(outcome.id)
+					local unitSource = deSource or source
+					local unitPrice = unitSource and ProviderPrice(outcome.id, nil, unitSource)
 					if unitPrice then
 						tooltip:AddDoubleLine(left, Money(unitPrice), 1, 1, 1, 1, 1, 1)
 					else
@@ -854,38 +997,40 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 		-- order, and re-shown. If the disenchant value cannot be
 		-- computed (a material has no price), the totals carry the
 		-- item's price alone -- never an invented total.
-		local price, isAverage = ComparisonPrice(itemID)
-		local deValue = quality and ExpectedDisenchantValue(itemID, quality, ilvl, classID)
-		local priceLabel = isAverage and "Auction (average*):" or "Vendor:"
+		-- v0.3.8: the totals carry the winning source's own label
+		-- -- the price line IS the label, the disenchant line names
+		-- its own source in brackets -- so no figure ever wears
+		-- another engine's name. (The "(average*)" marker of
+		-- earlier builds was Auctionator-shaped and is gone.)
+		local priceLabel = source and (SOURCE_LABEL[source] .. ":")
+		local deLabel = deValue and ("Disenchant (" .. SOURCE_LABEL[deSource or source] .. "):")
 		if price and deValue then
 			if deValue > price then
 				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
-				tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 0.82, 0, 1, 0.82, 0)
+				tooltip:AddDoubleLine(deLabel, Money(deValue), 1, 0.82, 0, 1, 0.82, 0)
 			elseif price > deValue then
 				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 0.82, 0, 1, 0.82, 0)
-				tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 1, 1, 1, 1, 1)
+				tooltip:AddDoubleLine(deLabel, Money(deValue), 1, 1, 1, 1, 1, 1)
 			else
 				tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
-				tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 1, 1, 1, 1, 1)
+				tooltip:AddDoubleLine(deLabel, Money(deValue), 1, 1, 1, 1, 1, 1)
 			end
 		elseif price then
 			tooltip:AddDoubleLine(priceLabel, Money(price), 1, 1, 1, 1, 1, 1)
 		elseif deValue then
-			tooltip:AddDoubleLine("Disenchant (average*):", Money(deValue), 1, 1, 1, 1, 1, 1)
+			tooltip:AddDoubleLine(deLabel, Money(deValue), 1, 1, 1, 1, 1, 1)
 		end
 		if noVerifiedYield then
 			tooltip:AddLine("This Forever rare has no verified disenchant yield data.", 1, 0.65, 0.2)
 		end
 	elseif entry.section == "lockboxes" then
-		local price, isAverage = ComparisonPrice(itemID)
 		if price then
-			tooltip:AddDoubleLine(isAverage and "Average auction price (unopened):" or "Vendor price (no auction data):", Money(price), 1, 1, 1, 1, 1, 1)
+			tooltip:AddDoubleLine((source == "vendor") and "Vendor price (no auction data):" or (SOURCE_LABEL[source] .. " (unopened):"), Money(price), 1, 1, 1, 1, 1, 1)
 		end
 		tooltip:AddLine("Lockpicking skill needed: " .. entry.display.required, 1, 1, 1)
 	elseif entry.section == "scrolls" then
-		local price, isAverage = ComparisonPrice(itemID)
 		if price then
-			tooltip:AddDoubleLine(isAverage and "Average auction price:" or "Vendor price (no auction data):", Money(price), 1, 1, 1, 1, 1, 1)
+			tooltip:AddDoubleLine((source == "vendor") and "Vendor price (no auction data):" or (SOURCE_LABEL[source] .. ":"), Money(price), 1, 1, 1, 1, 1, 1)
 		end
 		tooltip:AddLine("Comprehension tier: " .. entry.display.tier, 1, 1, 1)
 	end
@@ -974,8 +1119,7 @@ local function ArmButton(button, bag, slot, itemID, action)
 			-- No name, no arm: a row that cannot act must not look
 			-- clickable (house rule: if it can be clicked, it works).
 			-- Classification only offers spells it believes are
-			-- known, so a nameless one here is an anomaly.
-			NoteAnomaly("arm-no-spellname", tostring(action.spell))
+			-- known, so a nameless one here simply refuses.
 			DisarmButton(button)
 			return false
 		end
@@ -1022,8 +1166,7 @@ local function StaleCheck(self)
 	if ItemIDFromLink(link) ~= itemID then
 		-- The stale-slot guard fired: the slot no longer holds
 		-- the item this button was armed for. The guard working
-		-- is ordinary; how often it has to work is worth a note.
-		NoteAnomaly("stale-slot", bag .. ":" .. slot .. ":" .. itemID)
+		-- is ordinary -- swallow the click and disarm.
 		DisarmButton(self)
 		pendingRefresh = true
 	end
@@ -1079,6 +1222,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.8", "Prices now come from whichever price add-on you run: Auctionator, AuctionMaster, Auctioneer and TradeSkillMaster are all supported, tried in that order, and every price is labelled with the add-on it came from — Auctionator average, AuctionMaster median, Auctioneer market, or TSM realm value. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone. With none of them installed, the vendor price is the fallback, as before." },
 	{ "0.3.7", "The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
 	{ "0.3.6", "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
 	{ "0.3.5", "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use." },
@@ -1115,7 +1259,7 @@ local function BuildAboutText()
 	end
 	return "|cffffd200" .. IOPEN.FULLNAME .. " " .. version .. "|r\n"
 		.. "Author: Thaxtin\n\n"
-		.. "Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its average auction price — and a modifier-click in your bags that processes each in one click, for WoW Forever.\n\n"
+		.. "Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its price, labelled with the add-on it came from — and a modifier-click in your bags that processes each in one click, for WoW Forever.\n\n"
 		.. "MIT License — Copyright (c) 2026 Thaxtin\n\n"
 		.. "Questions or bugs: leave a comment on this addon's CurseForge page.\n\n"
 		.. "|cffffd200Other Ideal addons:|r\n"
@@ -1278,7 +1422,7 @@ local function RefreshWindow()
 				-- row's own font, so they sit in the line instead
 				-- of towering over it (the formatter's fontHeight).
 				local _, labelSize = button._label:GetFont()
-				local right = showText and RowText(entry.itemID, entry.display, labelSize) or ""
+				local right = showText and RowText(entry.itemID, entry.display, labelSize, BagItemLink(entry.bag, entry.slot)) or ""
 				button._label:SetText(hex .. entry.name .. countText .. "|r"
 					.. (right ~= "" and ("   |cffffd100" .. right .. "|r") or ""))
 				button:Show()
@@ -1302,9 +1446,10 @@ local function RefreshWindow()
 	end
 	-- The window is INFO_H tall at least; a longer At a Glance list
 	-- grows it (page content + the header band above the page + the
-	-- bottom margin + room for the footnote under the list), so
-	-- nothing ever renders past the bottom edge.
-	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM + 18))
+	-- bottom margin + room for the footnote under the list -- the
+	-- reserve grew in v0.3.8, when the footnote became the longer
+	-- source legend), so nothing ever renders past the bottom edge.
+	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM + 32))
 end
 
 local function CreateWindow()
@@ -1569,20 +1714,19 @@ local function CreateWindow()
 	empty:Hide()
 	window._emptyText = empty
 
-	-- The footnote (v0.2.2), at the bottom of the At a Glance tab
-	-- and nowhere else: the one statement that sums up what
-	-- "average" means everywhere in the addon -- the rows on this
-	-- tab and the bag tooltips' "(average*)" totals alike. Small
-	-- and muted; it begins with "* " because the tooltips' asterisk
-	-- points here. RefreshWindow reserves room under the list for
-	-- it, so a long list grows the window instead of overrunning
-	-- the footnote.
+	-- The footnote, at the bottom of the At a Glance tab and
+	-- nowhere else: the legend for every price label in the addon
+	-- (v0.3.8 -- it began in v0.2.2 as the statement of what
+	-- "average" meant, when Auctionator was the only source; the
+	-- provider layer made it a source legend instead). Small and
+	-- muted. RefreshWindow reserves room under the list for it,
+	-- so a long list grows the window instead of overrunning it.
 	local footnote = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	footnote:SetPoint("BOTTOMLEFT", glancePage, "BOTTOMLEFT", -10, 2)
 	footnote:SetWidth(INFO_TEXT_W)
 	footnote:SetJustifyH("LEFT")
 	footnote:SetTextColor(0.62, 0.60, 0.52)
-	footnote:SetText("* All prices are averages over the last 21 days. Disenchant values are expected values from the likely yields.")
+	footnote:SetText("Prices are labelled by their source: Auctionator average, AuctionMaster median, Auctioneer market, TSM realm value (desktop feed), or Vendor. Disenchant values are priced by a single source, never blended.")
 	window._footnote = footnote
 
 	do
@@ -1931,10 +2075,8 @@ local function ArmOverlayButton(button, bag, slot, itemID, action)
 		-- being known: no proof the cast exists, no arm -- the same
 		-- honesty the rows apply when a spell name cannot be found.
 		-- Classification gates on the same facts, so a refusal
-		-- here means the world changed between the two reads --
-		-- an anomaly, noted as such.
+		-- here means the world changed between the two reads.
 		if type(action.spell) ~= "number" or not SpellKnown(action.spell) then
-			NoteAnomaly("overlay-arm-refused", tostring(action.spell))
 			DisarmButton(button)
 			return false
 		end
@@ -1958,7 +2100,6 @@ local function ArmOverlayButton(button, bag, slot, itemID, action)
 		-- An action kind this arming does not know: Classify
 		-- only ever returns spell / key / itemself, so reaching
 		-- here means the classification shape changed under it.
-		NoteAnomaly("overlay-arm-unknown-kind", tostring(action.kind))
 		DisarmButton(button)
 		return false
 	end
