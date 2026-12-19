@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.14"
+IOPEN.VERSION = "0.3.15"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1343,6 +1343,15 @@ local function ScanBags()
 		table.sort(list, function(a, b) return a.name < b.name end)
 	end
 	return found
+end
+
+-- The Titan tooltip's counts (v0.3.15, Thaxtin's call): the same
+-- scan the At a Glance list runs, counted per section -- rows,
+-- actionable and informational alike, exactly what the panel
+-- would list. Exported for IOPEN_Titan.lua's tooltip builder.
+function IOPEN.SectionCounts()
+	local found = ScanBags()
+	return #found.disenchant, #found.lockboxes, #found.scrolls
 end
 
 local function RefreshWindow()

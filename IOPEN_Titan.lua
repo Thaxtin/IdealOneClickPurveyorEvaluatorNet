@@ -36,13 +36,18 @@ local ADDON, IOPEN = ...
 -- icon is the golden key, the SAME texture the minimap button uses
 -- (IOPEN.MINIMAP_ICON) -- never the seal; LEFT click opens the window on
 -- At a Glance through IOPEN.ToggleWindow, the very path the minimap
--- button's left click uses. The hover tooltip carries ONLY what
--- the addon is and its version: the short name and the version
--- read from the .toc, nothing else (v0.3.5: the family mirror
--- rule -- both button tooltips open with the short name + the
--- version, so the Titan button and the minimap button read as
--- two faces of the one addon; the full name still leads in
--- Titan's plugin list via FixTitanMenuText below).
+-- button's left click uses. The hover tooltip OPENS with the
+-- short name and the version read from the .toc (v0.3.5: the
+-- family mirror rule -- both button tooltips open that way, so
+-- the Titan button and the minimap button read as two faces of
+-- the one addon; the full name still leads in Titan's plugin
+-- list via FixTitanMenuText below). v0.3.15 (Thaxtin's call,
+-- 2026-12-19): below the opening line the tooltip carries the
+-- container's headline -- the At a Glance section counts from
+-- the same scan the panel runs -- and the left/right click
+-- instructions, so the button says what it does and what your
+-- bags hold before you ever click. The full priced list stays
+-- the panel's job, one left click away.
 --
 -- RIGHT click (v0.3.1, after Jason's live smoke of 0.3.0 -- the
 -- desk study read Titan Panel 9.3.7's own source, the version he
@@ -93,6 +98,25 @@ local titanObject = nil
 local function BuildTitanTooltip(tooltip)
 	if not tooltip or not tooltip.AddLine then return end
 	tooltip:AddLine("IOPEN " .. IOPEN.HeaderVersion())
+	-- v0.3.15: the container's headline -- section counts from
+	-- the panel's own scan, non-empty sections only; an empty
+	-- scan says so plainly instead of printing three zeroes.
+	if IOPEN.SectionCounts then
+		local de, lockboxes, scrolls = IOPEN.SectionCounts()
+		if de + lockboxes + scrolls == 0 then
+			tooltip:AddLine("Nothing in your bags for IOPEN right now", 1, 1, 1)
+		else
+			local parts = {}
+			if de > 0 then parts[#parts + 1] = "Disenchant: " .. de end
+			if lockboxes > 0 then parts[#parts + 1] = "Lockboxes: " .. lockboxes end
+			if scrolls > 0 then parts[#parts + 1] = "Scrolls: " .. scrolls end
+			tooltip:AddLine(table.concat(parts, " \194\183 "), 1, 1, 1)
+		end
+	end
+	-- Every button tooltip states what its clicks do (family
+	-- rule, 2026-12-19) -- the minimap tooltip already did.
+	tooltip:AddLine("Left click: At a Glance", 1, 1, 1)
+	tooltip:AddLine("Right click: Titan button options", 1, 1, 1)
 end
 IOPEN.BuildTitanTooltip = BuildTitanTooltip
 

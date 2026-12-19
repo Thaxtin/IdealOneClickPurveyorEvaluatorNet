@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.15
+
+- The Titan Panel button's tooltip now tells you what's in your bags — how many items wait to be disenchanted, opened or comprehended, counted by the same scan the panel runs — and states what its left and right clicks do. It used to show the name and version and nothing else.
+
 ## 0.3.14
 
 - Fixed: the footer still rode too low, against the panel's bottom border. It now sits at the same height as IMOB's footer, with the same clear space around it — the pages end higher to make the room.

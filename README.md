@@ -1,6 +1,6 @@
 # Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
-**Status:** v0.3.14 — the publish build: the v0.3.8 provider build (prices from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, fixed order, every price labelled with its source, vendor floor; the pre-publish anomaly log stripped entirely) with the full family panel basics adopted whole — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title, the signature footer in its settled form, the About page in spaced blocks, What's New starting at publish — and Titan filing its button under the family's own "Ideal" category.
+**Status:** v0.3.15 — the publish build: the v0.3.8 provider build (prices from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, fixed order, every price labelled with its source, vendor floor; the pre-publish anomaly log stripped entirely) with the full family panel basics adopted whole — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title, the signature footer in its settled form, the About page in spaced blocks, What's New starting at publish — and Titan filing its button under the family's own "Ideal" category.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.
