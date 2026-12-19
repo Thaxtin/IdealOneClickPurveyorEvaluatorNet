@@ -1488,6 +1488,7 @@ local function CreateWindow()
 	underlay:Hide()
 	window._underlay = underlay
 	window:SetMovable(true)
+	window:SetClampedToScreen(true)
 	window:EnableMouse(true)
 	window:RegisterForDrag("LeftButton")
 	window:SetScript("OnDragStart", function(self) self:StartMoving() end)
