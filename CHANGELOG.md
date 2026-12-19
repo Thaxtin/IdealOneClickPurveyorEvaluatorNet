@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.11
+
+- Fixed: text could run outside the panel — the footer line was longer than the window and spilled past both edges, and the At a Glance footnote started outside its page. Every string on the panel now lives inside it.
+- The footer takes the family's settled form: this addon leads with its slash command — "Ideal One-Click Purveyor, Evaluator & Net (/iopen) — an Ideal addon by Thaxtin" — and the other published Ideal addons follow by name only.
+
 ## 0.3.10
 
 - First published build — and the window now wears the full family panel basics, adopted whole: every button (the three tabs and the Bag clicks button alike) is built from the one house kit with the deep red-brown face and gold edge, the active tab is marked by the selection pair (bright label and gold underline), the stock close button is replaced by the house X, a one-line subtitle sits under the title, and the signature footer ("An Ideal addon by Thaxtin", with the other published Ideal addons named) runs along the bottom.
