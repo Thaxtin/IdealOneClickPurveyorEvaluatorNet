@@ -1,6 +1,6 @@
 # Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
-**Status:** v0.3.8 publish candidate — the provider build: prices now come from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster (fixed order, every price labelled with its source, vendor floor), and the pre-publish anomaly log is stripped entirely. Not yet published — the publish waits on the last lockbox click confirmation, Thaxtin's publish word and the HQ gate.
+**Status:** v0.3.9 publish candidate — the v0.3.8 provider build (prices from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, fixed order, every price labelled with its source, vendor floor; the pre-publish anomaly log stripped entirely) plus one fix: the banner title is re-measured every time the window opens, so it fits the banner plate instead of spilling past the sides of the pane. Not yet published — the publish waits on the last lockbox click confirmation, Thaxtin's publish word and the HQ gate.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.

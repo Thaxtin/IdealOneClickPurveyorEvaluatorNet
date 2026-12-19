@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.9
+
+- Fixed: the banner title could draw wider than the window and spill past the sides of the pane. The title is now measured again every time the window opens — once its letters are properly on screen — and sized to fit the banner plate, so the name and version sit centred over the plate with nothing past its edges.
+- Under the hood: the title fit now runs twice — when the window is built, and again every time it is shown. The build-time measurement happens before the title has been laid out and can read narrower than the title really renders; the show-time pass measures the laid-out title and lands the size that truly fits. Nothing else changes.
+
 ## 0.3.8
 
 - Prices now come from whichever price add-on you run: Auctionator, AuctionMaster, Auctioneer and TradeSkillMaster are all supported, tried in that order, and every price is labelled with the add-on it came from — Auctionator average, AuctionMaster median, Auctioneer market, or TSM realm value. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone. With none of them installed, the vendor price is the fallback, as before.

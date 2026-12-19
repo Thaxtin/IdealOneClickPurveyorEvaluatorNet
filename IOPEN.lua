@@ -37,9 +37,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.8"
+IOPEN.VERSION = "0.3.9"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Prices now come from whichever price add-on you run — Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, tried in that order — and every price is labelled with the add-on it came from. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone, and the vendor price is still the fallback when none of them has a number."
+IOPEN.WHATSNEW = "Fixed: the banner title could draw wider than the window and spill past the sides of the pane — it is now measured again every time the window opens, once its letters are properly on screen, and sized to fit the banner plate."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -1222,6 +1222,7 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- The words match the CHANGELOG.md section for each version, so the
 -- two never drift (house rule: same words).
 local WHATS_NEW = {
+	{ "0.3.9", "Fixed: the banner title could draw wider than the window and spill past the sides of the pane. The title is now measured again every time the window opens — once its letters are properly on screen — and sized to fit the banner plate, so the name and version sit centred over the plate with nothing past its edges." },
 	{ "0.3.8", "Prices now come from whichever price add-on you run: Auctionator, AuctionMaster, Auctioneer and TradeSkillMaster are all supported, tried in that order, and every price is labelled with the add-on it came from — Auctionator average, AuctionMaster median, Auctioneer market, or TSM realm value. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone. With none of them installed, the vendor price is the fallback, as before." },
 	{ "0.3.7", "The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
 	{ "0.3.6", "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
@@ -1570,6 +1571,34 @@ local function CreateWindow()
 	-- returns false and the title falls back to the stock
 	-- large font instead of going blank -- and the fallback
 	-- is fitted by the same loop.
+	-- v0.3.9: the fit is its own function because it runs TWICE --
+	-- once at creation, where the inline loop used to live, and
+	-- again on every window show (the OnShow script below). The
+	-- creation pass measures in the same tick the font and text
+	-- are set, before the string has ever been laid out, and on
+	-- this client that measurement reads narrower than the title
+	-- really renders: 0.3.8's title passed this loop and still
+	-- spilled past both sides of the pane on Thaxtin's screen.
+	-- By the first show the string has been laid out and
+	-- GetStringWidth tells the truth, so the show pass lands the
+	-- size that actually fits. Idempotent and cheap: it starts
+	-- from the current size and only ever shrinks, so repeat
+	-- shows settle at once.
+	local function FitTitle()
+		local t = window._title
+		if not t then return end
+		local fontPath, fontSize, fontFlags = t:GetFont()
+		local titleSize = fontSize or 20
+		local titleMaxW = INFO_W - 40 - 16 -- plate span (20px margins) less a small margin
+		while titleSize > 10 and t:GetStringWidth() > titleMaxW do
+			titleSize = titleSize - 1
+			if not (fontPath and t:SetFont(fontPath, titleSize, fontFlags or "")) then
+				break
+			end
+		end
+		window._titleSize = titleSize
+	end
+
 	local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	window._titleCinzel = title:SetFont(
 		"Interface\\AddOns\\IdealOneClickPurveyorEvaluatorNet\\CinzelBold.ttf", 20, "")
@@ -1577,19 +1606,10 @@ local function CreateWindow()
 		title:SetFontObject("GameFontNormalLarge")
 	end
 	title:SetText(IOPEN.FULLNAME .. " v" .. HeaderVersion())
-	local fontPath, fontSize, fontFlags = title:GetFont()
-	local titleSize = fontSize or 20
-	local titleMaxW = INFO_W - 40 - 16 -- plate span (20px margins) less a small margin
-	while titleSize > 10 and title:GetStringWidth() > titleMaxW do
-		titleSize = titleSize - 1
-		if not (fontPath and title:SetFont(fontPath, titleSize, fontFlags or "")) then
-			break
-		end
-	end
-	window._titleSize = titleSize
+	window._title = title
+	FitTitle()
 	title:SetPoint("CENTER", window, "TOP", 0, -34)
 	title:SetTextColor(0.83, 0.69, 0.22)
-	window._title = title
 
 	local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -2, -2)
@@ -1770,6 +1790,7 @@ local function CreateWindow()
 
 	window:SetScript("OnShow", function(self)
 		if self._underlay then self._underlay:Show() end
+		FitTitle() -- v0.3.9: re-fit now the title has been laid out
 		RefreshWindow()
 	end)
 	return window
