@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.18
+
+- The panel is wider — 560 across, the family's standard floor — and the minimap button's right-click menu no longer carries a Hide entry: the "Show the minimap button" tick in the panel is the one place that hides it.
+
 ## 0.3.17
 
 - The publish build. The About page now scrolls (its family section names Ideal Reminder System, Ideal Dungeon Level Explorer, Ideal Monster Observation Bank and Ideal Gold Overview, Live Display — the addons published alongside this one), and the Titan button's tooltip wording matches the family's standard form.

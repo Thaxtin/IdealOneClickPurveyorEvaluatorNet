@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.17"
+IOPEN.VERSION = "0.3.18"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1197,7 +1197,7 @@ local SECTIONS = {
 -- is a floor (the family size the What's New page was fitted to in
 -- v0.1.4); RefreshWindow grows the window past it when the At a
 -- Glance list runs longer, so no row ever spills off the bottom.
-local INFO_W, INFO_H = 500, 580
+local INFO_W, INFO_H = 560, 580
 local INFO_TAB_Y = -68        -- tab row top offset (SOP §8's row anchor; the banner plate spans -8..-60)
 local INFO_TEXT_TOP = -100    -- page region top offset (below tabs)
 local INFO_TEXT_BOTTOM = 40   -- page region bottom margin (v0.3.14: IMOB's footer strip, adopted on Thaxtin's direction -- the views end at +40 and the footer owns the strip below; it was 14 at first, then 30 in v0.3.13, still too low)
@@ -1665,7 +1665,7 @@ local function CreateWindow()
 	-- string). (2) The title is CENTRED ON THE PLATE and
 	-- FITTED to it: the twins anchor TOP (0,-17) because
 	-- their names are short on their panels; IOPEN's title
-	-- at size 20 measures wider than this 500px window, so
+	-- at size 20 measures wider than this window, so
 	-- 0.3.2's title rode the frame's top edge and spilled
 	-- past its left side. Here the title anchors by its
 	-- CENTRE to the plate's centre (the plate spans
@@ -2048,7 +2048,7 @@ end
 
 local function CreateModifierMenu()
 	modifierMenu = CreateFrame("Frame", "IOPENModifierMenu", UIParent, "BackdropTemplate")
-	modifierMenu:SetSize(180, 156)
+	modifierMenu:SetSize(180, 138)
 	modifierMenu:SetBackdrop({
 		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
 		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -2089,10 +2089,12 @@ local function CreateModifierMenu()
 		modifierMenuRows[key] = row
 	end
 
-	-- The divider and the two action rows (v0.3.16): the menu's
-	-- other half, mirroring the Titan menu's entries. Labels sit
+	-- The divider and the Open action row (v0.3.16): the menu's
+	-- other half, mirroring the Titan menu's entry. Labels sit
 	-- at the radio labels' offset, so the whole list reads as
-	-- one column.
+	-- one column. The menu carries NO hide entry (v0.3.18, the
+	-- family's menus-carry-no-hide ruling): the panel's "Show
+	-- the minimap button" tick is the only hide.
 	local divider = modifierMenu:CreateTexture(nil, "ARTWORK")
 	divider:SetSize(152, 1)
 	divider:SetPoint("TOPLEFT", 14, -105)
@@ -2112,11 +2114,6 @@ local function CreateModifierMenu()
 	modifierMenu._openRow = ActionRow("IOPENModifierMenuOpen", "Open IOPEN", -112, function()
 		modifierMenu:Hide()
 		ToggleWindow()
-	end)
-	modifierMenu._hideRow = ActionRow("IOPENModifierMenuHide", "Hide minimap button", -130, function()
-		DB().minimapShow = false
-		ApplyMinimapVisibility()
-		modifierMenu:Hide()
 	end)
 	return modifierMenu
 end
