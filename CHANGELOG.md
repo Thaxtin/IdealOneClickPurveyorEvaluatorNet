@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.13
+
+- Fixed: the footer sat in the panel's bottom border, struck through by the border and crowded under the footnote — unreadable. The pages now end higher, the footnote (which wraps to three lines) has its full room, and the footer rides in its own clear band at the bottom.
+
 ## 0.3.12
 
 - The footer is simplified to its final form: "An Ideal addon by Thaxtin — Ideal One-Click Purveyor, Evaluator & Net (/iopen)" — the About page already lists the other Ideal addons, so the footer no longer repeats them.

@@ -1200,7 +1200,7 @@ local SECTIONS = {
 local INFO_W, INFO_H = 500, 580
 local INFO_TAB_Y = -68        -- tab row top offset (SOP §8's row anchor; the banner plate spans -8..-60)
 local INFO_TEXT_TOP = -100    -- page region top offset (below tabs)
-local INFO_TEXT_BOTTOM = 14   -- page region bottom margin
+local INFO_TEXT_BOTTOM = 30   -- page region bottom margin (v0.3.13: raised from 14 -- the footer band lives below the pages now, and the footnote rides the page's bottom edge)
 local INFO_TEXT_W = INFO_W - 44
 local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 
@@ -1441,7 +1441,7 @@ local function RefreshWindow()
 	-- bottom margin + room for the footnote under the list -- the
 	-- reserve grew in v0.3.8, when the footnote became the longer
 	-- source legend), so nothing ever renders past the bottom edge.
-	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM + 32))
+	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM + 46)) -- v0.3.13: the footnote reserve is 46 (was 32) -- the source legend wraps to three lines live, not two
 end
 
 -- The house button kit (v0.3.10, SOP §7; IRS's MakeButton, read at
@@ -1817,7 +1817,7 @@ local function CreateWindow()
 	-- the string is width-limited to the panel and centred,
 	-- so no footer form can ever run past its edges again.
 	local footer = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	footer:SetPoint("BOTTOM", window, "BOTTOM", 0, 6)
+	footer:SetPoint("BOTTOM", window, "BOTTOM", 0, 8) -- v0.3.13: its own clear band (at 6 the border art struck through it, under a three-line footnote)
 	footer:SetWidth(INFO_W - 32)
 	footer:SetJustifyH("CENTER")
 	footer:SetText("An Ideal addon by Thaxtin — Ideal One-Click Purveyor, Evaluator & Net (/iopen)")
