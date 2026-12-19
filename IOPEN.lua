@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.15"
+IOPEN.VERSION = "0.3.16"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1256,7 +1256,7 @@ local function BuildAbout(page)
 	Block("|cffffd200" .. "Ideal Reminder System (IRS)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up all of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("Notes:", "GameFontNormal", 1, 0.82, 0)
-	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it to choose the bag-click modifier; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it for its menu; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
 	page._blocks = blocks
 	page._plainText = table.concat(plain, "\n\n")
@@ -1942,12 +1942,18 @@ local function MinimapAngleFromCursor()
 end
 
 --------------------------------------------------------------------------
--- The right-click tick menu: the four bag-click modifiers in a
--- small family-coloured list, a tick on the current one. Picking a
--- row sets the modifier through SetModifier (the same door the
--- cycle button and the slash commands use) and closes the menu;
--- right-clicking the button again, or Escape (UISpecialFrames),
--- closes it without a change.
+-- The right-click menu (the tick menu in its first form): the
+-- four bag-click modifiers in a small family-coloured list, a
+-- tick on the current one -- and, since v0.3.16 (the family
+-- rule "no button is one-click", 2026-12-19), the same entries
+-- the Titan menu carries: Open IOPEN and Hide minimap button
+-- below a divider, so the minimap menu and the Titan menu are
+-- the one menu on two surfaces. Picking a modifier sets it
+-- through SetModifier (the same door the cycle button and the
+-- slash commands use); every pick closes the menu, as does
+-- right-clicking the button again or Escape (UISpecialFrames).
+-- Hiding the button here can never strand a player: /iopen
+-- opens the panel and its tick brings the button back.
 --------------------------------------------------------------------------
 local modifierMenu, modifierMenuRows = nil, {}
 
@@ -1960,7 +1966,7 @@ end
 
 local function CreateModifierMenu()
 	modifierMenu = CreateFrame("Frame", "IOPENModifierMenu", UIParent, "BackdropTemplate")
-	modifierMenu:SetSize(180, 110)
+	modifierMenu:SetSize(180, 156)
 	modifierMenu:SetBackdrop({
 		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
 		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -2000,6 +2006,36 @@ local function CreateModifierMenu()
 		end)
 		modifierMenuRows[key] = row
 	end
+
+	-- The divider and the two action rows (v0.3.16): the menu's
+	-- other half, mirroring the Titan menu's entries. Labels sit
+	-- at the radio labels' offset, so the whole list reads as
+	-- one column.
+	local divider = modifierMenu:CreateTexture(nil, "ARTWORK")
+	divider:SetSize(152, 1)
+	divider:SetPoint("TOPLEFT", 14, -105)
+	divider:SetColorTexture(0.85, 0.65, 0.25, 0.35)
+
+	local function ActionRow(name, text, y, onClick)
+		local row = CreateFrame("Button", name, modifierMenu)
+		row:SetSize(156, 18)
+		row:SetPoint("TOPLEFT", 12, y)
+		local label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		label:SetPoint("LEFT", 18, 0)
+		label:SetText(text)
+		label:SetTextColor(0.92, 0.90, 0.84)
+		row:SetScript("OnClick", onClick)
+		return row
+	end
+	modifierMenu._openRow = ActionRow("IOPENModifierMenuOpen", "Open IOPEN", -112, function()
+		modifierMenu:Hide()
+		ToggleWindow()
+	end)
+	modifierMenu._hideRow = ActionRow("IOPENModifierMenuHide", "Hide minimap button", -130, function()
+		DB().minimapShow = false
+		ApplyMinimapVisibility()
+		modifierMenu:Hide()
+	end)
 	return modifierMenu
 end
 
@@ -2060,7 +2096,7 @@ local function CreateMinimapButton()
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:SetText("IOPEN " .. HeaderVersion())
 		GameTooltip:AddLine("Left click: At a Glance", 1, 1, 1)
-		GameTooltip:AddLine("Right click: choose bag-click modifier", 1, 1, 1)
+		GameTooltip:AddLine("Right click: menu", 1, 1, 1)
 		GameTooltip:AddLine("Middle-drag: move this button", 1, 1, 1)
 		GameTooltip:Show()
 	end)
@@ -2367,7 +2403,7 @@ SlashCmdList.IOPEN = function(msg)
 		Print(IOPEN.FULLNAME .. " (IOPEN) " .. HeaderVersion())
 		Print("/iopen -- show or hide the window (it opens on At a Glance).")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
-		Print("Minimap button: left-click it for the window, right-click it to choose the bag-click modifier, middle-drag it to move it; hide it with 'Show the minimap button' at the top of the At a Glance tab.")
+		Print("Minimap button: left-click it for the window, right-click it for its menu (bag-click modifier, open, hide), middle-drag it to move it; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab.")
 		Print("Hover an item in your bags to see its numbers on its tooltip. In the At a Glance tab, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
 	else
 		Print("Unknown option. /iopen help lists the options.")

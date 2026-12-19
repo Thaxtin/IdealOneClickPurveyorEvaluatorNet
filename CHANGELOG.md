@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.16
+
+- The minimap button's right-click menu is now the addon's full menu: the bag-click modifier choices, plus Open IOPEN and Hide minimap button — the same entries the Titan Panel menu carries, which gains its own Open IOPEN entry to match. The minimap tooltip's right-click line now simply says "Right click: menu".
+
 ## 0.3.15
 
 - The Titan Panel button's tooltip now tells you what's in your bags — how many items wait to be disenchanted, opened or comprehended, counted by the same scan the panel runs — and states what its left and right clicks do. It used to show the name and version and nothing else.

@@ -138,11 +138,19 @@ local TITAN_MODIFIER_ORDER = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
 
 -- The generator Titan_Menu.AddContextMenu calls with the plugin
 -- frame and the menu's root description: our items only -- Titan
--- appends its standard control vars after us. One radio per
--- modifier, ticked on the current one, each selecting through
--- IOPEN.SetModifier exactly as the minimap tick menu's rows do.
+-- appends its standard control vars after us. An Open button
+-- first (v0.3.16, the family rule "no button is one-click":
+-- the menu carries the same entries as the minimap button's own
+-- menu; Titan 9.3.7's menu root supports CreateButton exactly
+-- as it supports CreateRadio -- TitanMenu.lua:622-624, :744),
+-- then one radio per modifier, ticked on the current one, each
+-- selecting through IOPEN.SetModifier exactly as the minimap
+-- menu's rows do.
 local function TitanMenuGenerator(frame, root)
 	if not root then return end
+	if type(root.CreateButton) == "function" then
+		root:CreateButton("Open IOPEN", function() IOPEN.ToggleWindow() end)
+	end
 	local titanMenu = Titan_Menu
 	if titanMenu and type(titanMenu.AddText) == "function" then
 		titanMenu.AddText(root, "Bag clicks use:")
