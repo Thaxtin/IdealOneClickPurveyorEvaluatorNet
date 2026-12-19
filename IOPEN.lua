@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.18"
+IOPEN.VERSION = "0.3.19"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1328,7 +1328,7 @@ local function BuildAbout(page)
 	Block("|cffffd200" .. "Ideal Monster Observation Bank (IMOB)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Gold Overview, Live Display (IGOLD)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Your gold, day by day: today's net, yesterday, this week and this month, every character's balance and the all-characters total." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("Notes:", "GameFontNormal", 1, 0.82, 0)
-	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it for its menu; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it for its menu; left-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
 	page._blocks = blocks
 	page._plainText = table.concat(plain, "\n\n")
@@ -1977,9 +1977,11 @@ IOPEN.ToggleWindow = ToggleWindow -- the Titan button's left click opens the win
 -- no libraries). Three jobs (v0.2.0, Jason's design, settled
 -- 2026-12-13): LEFT click opens/closes the window (on At a
 -- Glance); RIGHT click opens a small tick menu choosing the
--- bag-click modifier; MIDDLE-press-and-drag is the move handle --
--- the button is registered for drag on the middle button only, so
--- a left drag can neither move it nor be mistaken for a click.
+-- bag-click modifier; LEFT-press-and-hold-drag is the move
+-- handle (v0.3.19, the family drag standard, SOP §15) -- the
+-- button is registered for drag on the left button, and the
+-- drag guard in the click (IRS's dragMoved shape) keeps a
+-- drag from ever firing the click.
 -- The angle is saved account-wide, as before.
 -- The icon is the game's golden key (INV_Misc_Key_04 -- the same art
 -- the .toc names, and the tooltip leads with the addon's short name
@@ -2150,9 +2152,11 @@ local function CreateMinimapButton()
 	minimapButton:SetSize(32, 32)
 	minimapButton:SetFrameStrata("MEDIUM")
 	minimapButton:SetFrameLevel(8)
-	-- The move handle is the MIDDLE button's drag; clicks are left
-	-- (window) and right (tick menu) only.
-	minimapButton:RegisterForDrag("MiddleButton")
+	-- The move handle is the LEFT button's press-and-hold drag
+	-- (the family drag standard, SOP §15); clicks are left
+	-- (window) and right (tick menu), and the drag guard in the
+	-- click keeps a drag from firing it.
+	minimapButton:RegisterForDrag("LeftButton")
 	minimapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 	local icon = minimapButton:CreateTexture(nil, "ARTWORK")
@@ -2176,7 +2180,7 @@ local function CreateMinimapButton()
 		GameTooltip:SetText("IOPEN " .. HeaderVersion())
 		GameTooltip:AddLine("Left click: At a Glance", 1, 1, 1)
 		GameTooltip:AddLine("Right click: menu", 1, 1, 1)
-		GameTooltip:AddLine("Middle-drag: move this button", 1, 1, 1)
+		GameTooltip:AddLine("Left-drag: move this button", 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	minimapButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2194,16 +2198,9 @@ local function CreateMinimapButton()
 	end)
 	minimapButton:SetScript("OnDragStop", function(self)
 		self:SetScript("OnUpdate", nil)
-		-- Settle at the final angle and clear the moved flag HERE,
-		-- at the end of the drag itself: a middle drag's release can
-		-- never produce a left click, so no later left click may
-		-- inherit the flag and be swallowed as a "drag" (the care
-		-- the old left-drag guard existed for, kept by construction
-		-- now that left cannot drag at all).
-		if minimapDragMoved then
-			minimapDragMoved = false
-			UpdateMinimapPosition()
-		end
+		-- The moved flag is NOT cleared here (IRS's shape): the
+		-- click that follows the drag's release consumes it, in
+		-- the guard at the top of the left-click path.
 	end)
 	minimapButton:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then
@@ -2211,6 +2208,13 @@ local function CreateMinimapButton()
 			-- menu never sits under it (Jason's hint, 2026-12-13).
 			if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 			ToggleModifierMenu()
+			return
+		end
+		-- A left drag that actually moved the button is not a
+		-- click (IRS's dragMoved guard, SOP §15): consume the
+		-- flag and do nothing.
+		if minimapDragMoved then
+			minimapDragMoved = false
 			return
 		end
 		-- Left click: the window. An open tick menu closes first.
@@ -2482,7 +2486,7 @@ SlashCmdList.IOPEN = function(msg)
 		Print(IOPEN.FULLNAME .. " (IOPEN) " .. HeaderVersion())
 		Print("/iopen -- show or hide the window (it opens on At a Glance).")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
-		Print("Minimap button: left-click it for the window, right-click it for its menu (bag-click modifier, open, hide), middle-drag it to move it; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab.")
+		Print("Minimap button: left-click it for the window, right-click it for its menu (bag-click modifier, open, hide), left-drag it to move it; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab.")
 		Print("Hover an item in your bags to see its numbers on its tooltip. In the At a Glance tab, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
 	else
 		Print("Unknown option. /iopen help lists the options.")

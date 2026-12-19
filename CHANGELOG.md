@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.19
+
+- The minimap button now moves the family way: press and hold the left button and drag it around the ring — a plain left click still opens the window, and a drag never fires the click. (Middle-drag is gone.)
+
 ## 0.3.18
 
 - The panel is wider — 560 across, the family's standard floor — and the minimap button's right-click menu no longer carries a Hide entry: the "Show the minimap button" tick in the panel is the one place that hides it.
