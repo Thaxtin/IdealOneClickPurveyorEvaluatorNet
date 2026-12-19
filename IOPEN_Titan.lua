@@ -78,9 +78,15 @@ local ADDON, IOPEN = ...
 -- or the right-click menu's title. The bar itself never reads
 -- menuText (it renders the object's label), so the lists carry
 -- the full name while the bar shows the label, like the rest of
--- the family. The category comes from the .toc's
--- X-Category (TitanLDB reads it via the tocname lookup; IGOLD
--- carries "Information" there) -- see IdealOneClickPurveyorEvaluatorNet.toc.
+-- the family.
+--
+-- The category (v0.3.10): the .toc carries NO X-Category line --
+-- TitanLDB resolves the registry category as (the .toc
+-- X-Category, mapped) OR the LDB object's own category field,
+-- so a .toc line would win over the object. The object below is
+-- born with category = "Ideal", the family's own heading, and
+-- EnsureIdealCategory gives that heading a home in Titan's
+-- plugin menu.
 --------------------------------------------------------------------------
 local titanObject = nil
 
@@ -164,11 +170,70 @@ local function FixTitanMenuText()
 end
 IOPEN.FixTitanMenuText = FixTitanMenuText
 
+-- The "Ideal" category (v0.3.10; the IGOLD family pilot -- its
+-- v0.3.2 build, the v0.3.3 fix, live-proven on IGOLD): Titan's
+-- plugin menu files a plugin under a heading only when its
+-- category matches an entry in TITAN_PANEL_BUTTONS_PLUGIN_CATEGORY,
+-- with the heading text read from the same index of the
+-- menu-categories list (Titan.lua's menu build pairs the two
+-- lists by index). The catch -- the pilot's v0.3.2 fault, proven
+-- live: that display list is NOT a global. It lives as a field
+-- of Titan's AceLocale locale table, and Titan's own
+-- TitanGlobal.lua documents adding a category by table.insert
+-- into the category global AND into that locale field, reached
+-- via LibStub("AceLocale-3.0"):GetLocale(TITAN_ID, true).
+-- v0.3.2 read a bare global that does not exist on the real
+-- client, got nil, and its coupled guard aborted before EITHER
+-- insert -- so "Ideal" never became a heading and the plugin,
+-- filed under a category with no heading, appeared nowhere in
+-- the menu. The two inserts below are INDEPENDENTLY guarded,
+-- never coupled: either route missing skips only its own
+-- insert, silently. The not-already-present check IS the
+-- one-time rule -- another Ideal addon may have inserted it
+-- first, and a /reload must never duplicate it. No saved state.
+local function EnsureIdealCategory()
+	-- (a) The internal category list: a plain Titan global.
+	local cats = TITAN_PANEL_BUTTONS_PLUGIN_CATEGORY
+	if type(cats) == "table" then
+		local present = false
+		for _, c in ipairs(cats) do
+			if c == "Ideal" then present = true break end
+		end
+		if not present then table.insert(cats, "Ideal") end
+	end
+	-- (b) The display list: a field of Titan's AceLocale locale
+	-- table, reached by Titan's documented route. LibStub on this
+	-- client is a callable table, so the lookup goes through pcall
+	-- exactly as the LibDataBroker lookup below does; silent (true)
+	-- so a missing AceLocale yields nil, not an error.
+	if LibStub then
+		local ok, AceLocale = pcall(LibStub, "AceLocale-3.0", true)
+		if ok and AceLocale and type(AceLocale.GetLocale) == "function" then
+			local okLocale, locale = pcall(AceLocale.GetLocale, AceLocale,
+				_G.TITAN_ID or "Titan", true)
+			if okLocale and type(locale) == "table" then
+				local menu = locale["TITAN_PANEL_MENU_CATEGORIES"]
+				if type(menu) == "table" then
+					local present = false
+					for _, c in ipairs(menu) do
+						if c == "Ideal" then present = true break end
+					end
+					if not present then table.insert(menu, "Ideal") end
+				end
+			end
+		end
+	end
+end
+
 local function RegisterTitan()
 	if titanObject then return titanObject end
 	if not LibStub then return end -- LibStub is a callable table, not a function
 	local ok, LDB = pcall(LibStub, "LibDataBroker-1.1", true)
 	if not ok or not LDB or not LDB.NewDataObject then return end
+	-- The category inserts land BEFORE the object is registered
+	-- (and before the adopt check), so the heading exists by the
+	-- time Titan files the plugin under it.
+	EnsureIdealCategory()
 	local existing = LDB.GetDataObjectByName and LDB:GetDataObjectByName(IOPEN.FULLNAME)
 	if existing then
 		titanObject = existing
@@ -206,6 +271,11 @@ local function RegisterTitan()
 	local okObj, obj = pcall(LDB.NewDataObject, LDB, IOPEN.FULLNAME, {
 		type = "data source",
 		tocname = ADDON,
+		-- TitanLDB resolves the registry category as (the .toc
+		-- X-Category, mapped) OR this field OR "General". The .toc
+		-- carries no X-Category, so this field is what files the
+		-- plugin under the "Ideal" heading EnsureIdealCategory adds.
+		category = "Ideal",
 		label = "IOPEN",
 		icon = IOPEN.MINIMAP_ICON,
 		OnClick = function(frame, button) OnTitanClick(frame, button) end,

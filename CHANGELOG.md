@@ -1,5 +1,12 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.10
+
+- First published build — and the window now wears the full family panel basics, adopted whole: every button (the three tabs and the Bag clicks button alike) is built from the one house kit with the deep red-brown face and gold edge, the active tab is marked by the selection pair (bright label and gold underline), the stock close button is replaced by the house X, a one-line subtitle sits under the title, and the signature footer ("An Ideal addon by Thaxtin", with the other published Ideal addons named) runs along the bottom.
+- The About page is rebuilt as separate spaced blocks — heading, author, description, licence, help line, the family section with each addon's name in gold, notes — instead of one packed page of text. The What's New page starts at publish with a single "Published" line and grows from there; the pre-publish build history lives in this changelog.
+- On Titan Panel, the button now files under the family's own "Ideal" category in Titan's plugin menu, beside its Ideal siblings, instead of the generic Information heading.
+- Under the hood: the bag-tooltip dedupe is now mark-before-render (DisenchantHelper's pattern) instead of a scan of the rendered lines — same behaviour, cheaper and reentrancy-safe.
+
 ## 0.3.9
 
 - Fixed: the banner title could draw wider than the window and spill past the sides of the pane. The title is now measured again every time the window opens — once its letters are properly on screen — and sized to fit the banner plate, so the name and version sit centred over the plate with nothing past its edges.

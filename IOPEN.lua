@@ -37,9 +37,9 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.9"
+IOPEN.VERSION = "0.3.10"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "Fixed: the banner title could draw wider than the window and spill past the sides of the pane — it is now measured again every time the window opens, once its letters are properly on screen, and sized to fit the banner plate."
+IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -848,11 +848,16 @@ end
 -- bag items, worked out on a different basis, so IOPEN's figures
 -- carry their basis in their labels: "(average)" is the mean, the
 -- same basis as every other IOPEN number.
--- Dedupe: the handler scans the lines already on the tooltip for
--- IOPEN's hint line before adding anything, so a second hook fire
--- on the same render adds nothing. v0.3.4's informational blocks
--- carry no hint line, so the scan also recognises the block's own
--- distinctive lines (TOOLTIP_BLOCK_MARKERS below).
+-- Dedupe (v0.3.10): mark-before-render, DisenchantHelper's shipped
+-- pattern (plumbing tables, Area 2 -- the adopted upgrade over the
+-- old scan of the rendered lines). The handler marks the tooltip in
+-- a weak-keyed table BEFORE AppendBagTooltip runs and returns at
+-- once when the mark is already there, so a second hook fire on
+-- the same render adds nothing -- and the mark doubles as the
+-- reentrancy guard against the tooltip:Show() re-render at the end
+-- of AppendBagTooltip. The mark clears on OnTooltipCleared, so the
+-- next hover renders fresh. The old line scan (the hint verbs plus
+-- the block's distinctive lines) is gone with the tables it read.
 -- v0.2.1 layout (presentation only -- values, labels and honesty
 -- rules unchanged): a blank separator above the block, then the
 -- tooltip's two-column form throughout -- materials and totals
@@ -886,39 +891,6 @@ end
 -- disenchant line names its source in brackets), and the At a
 -- Glance footnote is the legend that explains the labels.
 --------------------------------------------------------------------------
-local TOOLTIP_HINT_VERBS = { "disenchant", "pick the lock", "unlock", "open", "comprehend" }
-
--- Lines only IOPEN's block prints, for dedupe when the block
--- carries no hint (informational blocks, v0.3.4).
-local TOOLTIP_BLOCK_MARKERS = {
-	"Auctionator average",
-	"AuctionMaster median",
-	"Auctioneer market",
-	"TSM realm value (desktop feed)",
-	"Disenchant (",
-	"This Forever rare has no verified disenchant yield data.",
-	"Comprehension tier:",
-	"Lockpicking skill needed:",
-}
-
-local function TooltipAlreadyAnnotated(tooltip)
-	local name = tooltip.GetName and tooltip:GetName()
-	if not name then return false end
-	for i = 1, tooltip:NumLines() do
-		local line = _G[name .. "TextLeft" .. i]
-		local text = line and line.GetText and line:GetText()
-		if text then
-			for _, verb in ipairs(TOOLTIP_HINT_VERBS) do
-				if text:find("%-click to " .. verb) then return true end
-			end
-			for _, marker in ipairs(TOOLTIP_BLOCK_MARKERS) do
-				if text:find(marker, 1, true) then return true end
-			end
-		end
-	end
-	return false
-end
-
 -- Chances and expected counts print plainly: whole numbers bare,
 -- fractions with their fraction (75, 1.5, 99.5).
 local function FormatPlain(value)
@@ -1057,19 +1029,33 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 	tooltip:Show() -- re-render with the added lines (Molinari's care)
 end
 
+-- The dedupe mark (v0.3.10, see the section header): weak-keyed,
+-- so a tooltip the client discards takes its mark with it.
+local tooltipMarks = setmetatable({}, { __mode = "k" })
+
 if hooksecurefunc then
 	hooksecurefunc(GameTooltip, "SetBagItem", function(tooltip, bag, slot)
+		-- The mark lands FIRST, before rendering -- and before
+		-- every other check, so even a fire this handler would
+		-- refuse still counts as the render it interrupted (the
+		-- reentrancy guard; see the section header's Dedupe note).
+		if tooltipMarks[tooltip] then return end
+		tooltipMarks[tooltip] = true
 		if tooltip ~= GameTooltip then return end
 		if tooltip.IsForbidden and tooltip:IsForbidden() then return end
 		if type(bag) ~= "number" or type(slot) ~= "number" then return end
 		if bag < 0 or bag > (NUM_BAG_SLOTS or 4) then return end
 		local owner = tooltip.GetOwner and tooltip:GetOwner()
 		if owner and owner._iopenRow then return end
-		if TooltipAlreadyAnnotated(tooltip) then return end
 		local itemID = ItemIDFromLink(BagItemLink(bag, slot))
 		if not itemID then return end
 		AppendBagTooltip(tooltip, bag, slot, itemID)
 	end)
+	-- The mark clears when the tooltip does, so the next hover
+	-- renders fresh (DisenchantHelper's OnTooltipCleared clear).
+	if GameTooltip.HookScript then
+		pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", function(t) tooltipMarks[t] = nil end)
+	end
 end
 
 --------------------------------------------------------------------------
@@ -1192,8 +1178,8 @@ end
 -- numbers -- with the two settings at its top: the bag-click
 -- modifier cycle button and the "Show the minimap button" tick
 -- (the old options strip at the container's bottom is gone with
--- the container). What's New keeps the family rule (a finite list,
--- capped at what fits the page, oldest dropping off); About is
+-- the container). What's New starts at publish (v0.3.10, SOP §11:
+-- one "Published <date>" line, growing from there); About is
 -- built to the family master copy. The skin is the container's
 -- family panel (v0.1.5): IRS's marble background under IDLE's gold
 -- border, the WHITE8X8 opacity underlay, and (v0.3.2) the drawn
@@ -1212,63 +1198,68 @@ local SECTIONS = {
 -- v0.1.4); RefreshWindow grows the window past it when the At a
 -- Glance list runs longer, so no row ever spills off the bottom.
 local INFO_W, INFO_H = 500, 580
-local INFO_TAB_Y = -66        -- tab row top offset (below the banner plate, v0.3.2: the plate spans -8..-60)
+local INFO_TAB_Y = -68        -- tab row top offset (SOP §8's row anchor; the banner plate spans -8..-60)
 local INFO_TEXT_TOP = -100    -- page region top offset (below tabs)
 local INFO_TEXT_BOTTOM = 14   -- page region bottom margin
 local INFO_TEXT_W = INFO_W - 44
 local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 
--- What's New entries: newest first, capped at what fits the page.
--- The words match the CHANGELOG.md section for each version, so the
--- two never drift (house rule: same words).
-local WHATS_NEW = {
-	{ "0.3.9", "Fixed: the banner title could draw wider than the window and spill past the sides of the pane. The title is now measured again every time the window opens — once its letters are properly on screen — and sized to fit the banner plate, so the name and version sit centred over the plate with nothing past its edges." },
-	{ "0.3.8", "Prices now come from whichever price add-on you run: Auctionator, AuctionMaster, Auctioneer and TradeSkillMaster are all supported, tried in that order, and every price is labelled with the add-on it came from — Auctionator average, AuctionMaster median, Auctioneer market, or TSM realm value. Nothing is blended across add-ons: every figure, disenchant values included, is priced by one add-on alone. With none of them installed, the vendor price is the fallback, as before." },
-	{ "0.3.7", "The addon now lives under its full name: the folder, the saved settings and the AddOns list entry all say Ideal One-Click Purveyor, Evaluator & Net, and your settings carry across on their own the first time it loads. One install note: because the folder changed its name, delete the old IOPEN folder from your AddOns folder after updating, and restart the game once. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
-	{ "0.3.6", "A small internal tidy-up: the Titan Panel piece now sits in its own file, apart from the rest of the addon. Nothing changes in how the addon looks or works — same buttons, same numbers, same clicks." },
-	{ "0.3.5", "A small tidy on the buttons: the golden key minimap button and the Titan Panel button now open their hover tips the same way — the short name, IOPEN, and the version — so the two buttons read as two faces of the one addon, whichever one you use." },
-	{ "0.3.4", "The numbers are for everyone now: hover an item in your bags and its disenchant values show whether or not you are an enchanter — on anything that isn't soulbound — so the whole table can decide whether to sell it, vendor it or send it to an enchanter. The At a Glance list likewise shows everything for every character: disenchant items, lockboxes and scrolls, all at once. The clicks themselves still belong to the characters who can do the deed." },
-	{ "0.3.3", "The banner title now sits on the banner where it belongs — centred over the red plate, in letters sized to fit the window — and reads as the addon's name and version, nothing more." },
-	{ "0.3.2", "The window now wears the family banner — the royal-red and gold plate across the top, with the addon's name in gold letters over it — and the Ideal seal ghosts faintly behind the panel, the same as on its sister addons. On Titan Panel, the button's name is now carried as its label, so Titan's Show Label Text option governs it properly. One install note: this build adds new art files, so restart the game once after updating — a /reload alone will not catalogue them." },
-	{ "0.3.1", "Titan Panel polish: IOPEN now sits under Information in Titan's plugin list, under its full name, its name shows just once on the bar, and its right-click menu opens at the Titan button itself, with Titan's own display options in it alongside the bag-click choices. If you don't run Titan Panel, nothing changes." },
-	{ "0.3.0", "IOPEN now has a Titan Panel button, for players who run Titan Panel: it wears the golden key, a left click opens the window on At a Glance, and a right click chooses your bag-click modifier — the same menu as the golden key minimap button's. If you don't run Titan Panel, nothing changes." },
-	{ "0.2.2", "Your At a Glance rows now read as a comparison — the auction price, a Vs, and the disenchant value — and a footnote at the bottom of the tab explains the averages: every price is an average over the last 21 days, and disenchant values are expected values from the likely yields. The ~ is gone. On bag tooltips, every material in the disenchant breakdown now carries its own little icon, and the totals' (average*) asterisk points to that same footnote." },
-	{ "0.2.1", "The numbers on your bag tooltips now wear proper coin icons and sit in a tidier layout — each material an item yields on the left with its price on the right, and the auction-versus-disenchant totals on their own lines so the comparison is easy to read. The figures in the At a Glance list carry the same coin icons." },
-	{ "0.2.0", "Your bag tooltips now carry the numbers: hover an item in your bags and a disenchantable shows what it should yield and what that is worth on average, set against its average auction price with the better one lit gold — lockboxes show their unopened price and the skill they need, and scrolls their price and tier. The list now lives in the new At a Glance tab of the one window, beside What's New and About, and the window opens on it. The golden key minimap button now has three clicks: left opens the window, right chooses your bag-click modifier, and a middle-drag moves the button. Bag clicks still work in one click, just as before." },
-	{ "0.1.6", "Bag clicks now work in one click: hold your chosen modifier and click the item once to disenchant it, pick its lock, use a key on it or read its scroll. The window's rows still take two clicks — click the row, then click the item in your bags." },
-	{ "0.1.5", "The click works now — one click in the window disenchants, opens or deciphers the item, fired on the press, and holding the modifier and clicking an item in your bags works with Bagnon too. The window now wears the family panel: solid crimson and gold, no see-through, with the version in its header — and the Ideal seal now marks the addon in the AddOns list." },
-	{ "0.1.4", "Fixed: the What's New & About window — the text now fits inside it and the tabs sit where they belong." },
-	{ "0.1.3", "Fixed: clicking an item in the window now works — the buttons were armed with spell numbers instead of spell names." },
-	{ "0.1.2", "Middle-click or right-click the golden key minimap button to open a small What's New & About window: What's New lists what changed in each build, and About says what the addon is, who made it, and the other Ideal addons. Left-click still opens and closes the window." },
-	{ "0.1.1", "A golden key minimap button opens and closes the window — drag it around the minimap edge to move it, and untick 'Show the minimap button' in the window's options to hide it; /iopen works either way. A small options strip sits at the bottom of the window: the 'Show the minimap button' tick, and a button that steps the bag-click modifier through Alt, Ctrl, Shift and Ctrl+Alt." },
-	{ "0.1.0", "First build: one window with three sections — Disenchant, Lockboxes, Comprehension scrolls — listing the matching items in your bags. A plain left click on a row processes that item, one click, one item, with its average auction price beside it; disenchant rows also show the expected disenchant value where verified yield data exists. Alt-click does the same straight from your normal bags. Safety: every click re-checks the bag slot before it fires, crafted wands are never offered, and nothing arms during combat." },
-}
+-- What's New (v0.3.10, SOP §11): the page starts at publish with a
+-- single "Published <date>" line and grows from there -- five
+-- versions at most, version in landmark gold over body cream. The
+-- pre-publish build history that used to sit in a table here lives
+-- in CHANGELOG.md now; the page itself is set in CreateWindow.
 
--- About page text, built to the family master copy
+-- About page, built to the family master copy
 -- (~/workspace/addons/about-tab-master.md): heading with the version
 -- read from the build at runtime, author, this addon's own
 -- description paragraph, licence, the shared help line, the family
 -- section listing the OTHER Ideal addons (never itself), this
 -- addon's own brief notes, and the pointer line. Shared lines are
 -- word-for-word the master's.
-local function BuildAboutText()
+-- v0.3.10 (SOP §9): the page is SEPARATE wrapped blocks at measured
+-- positions with real gaps between them -- never one string packed
+-- line to line. The heading wears GameFontNormalLarge, the prose
+-- GameFontNormal in body cream (0.92, 0.90, 0.84), the section
+-- headings landmark gold, and each family entry's name rides in
+-- landmark gold inline while its description stays cream. No
+-- scroll frame in this build: the published-only family section
+-- is two entries and the page fits whole -- the scroll rides the
+-- build where growth first needs it.
+local function BuildAbout(page)
 	local version = IOPEN.VERSION
 	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 	if getMeta then
 		local ok, v = pcall(getMeta, ADDON, "Version")
 		if ok and type(v) == "string" and v ~= "" then version = v end
 	end
-	return "|cffffd200" .. IOPEN.FULLNAME .. " " .. version .. "|r\n"
-		.. "Author: Thaxtin\n\n"
-		.. "Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its price, labelled with the add-on it came from — and a modifier-click in your bags that processes each in one click, for WoW Forever.\n\n"
-		.. "MIT License — Copyright (c) 2026 Thaxtin\n\n"
-		.. "Questions or bugs: leave a comment on this addon's CurseForge page.\n\n"
-		.. "|cffffd200Other Ideal addons:|r\n"
-		.. "Ideal Reminder System (IRS) — Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.\n\n"
-		.. "Ideal Dungeon Level Explorer (IDLE) — dungeon timing at a glance: the level you can pick up all of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).\n\n"
-		.. "|cffffd200Notes:|r\n"
-		.. "Open the window with /iopen or by left-clicking the golden key minimap button (right-click it to choose the bag-click modifier; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.\n\n"
-		.. "What changed in each build: see the What's New tab."
+	local blocks, plain = {}, {}
+	local offset = 0
+	local function Block(text, font, r, g, b, gap)
+		local fs = page:CreateFontString(nil, "OVERLAY", font)
+		fs:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -offset)
+		fs:SetWidth(INFO_TEXT_W)
+		fs:SetJustifyH("LEFT")
+		fs:SetTextColor(r, g, b)
+		fs:SetText(text)
+		blocks[#blocks + 1] = fs
+		plain[#plain + 1] = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		offset = offset + fs:GetStringHeight() + (gap or 14)
+		return fs
+	end
+	Block(IOPEN.FULLNAME .. " " .. version, "GameFontNormalLarge", 1, 0.82, 0, 16)
+	Block("Author: Thaxtin", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its price, labelled with the add-on it came from — and a modifier-click in your bags that processes each in one click, for WoW Forever.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("MIT License — Copyright (c) 2026 Thaxtin", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Questions or bugs: leave a comment on this addon's CurseForge page.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Other Ideal addons:", "GameFontNormal", 1, 0.82, 0)
+	Block("|cffffd200" .. "Ideal Reminder System (IRS)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up all of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Notes:", "GameFontNormal", 1, 0.82, 0)
+	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it to choose the bag-click modifier; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
+	page._blocks = blocks
+	page._plainText = table.concat(plain, "\n\n")
 end
 
 local window, rows = nil, {}
@@ -1453,6 +1444,33 @@ local function RefreshWindow()
 	window:SetHeight(math.max(INFO_H, -y - INFO_TEXT_TOP + INFO_TEXT_BOTTOM + 32))
 end
 
+-- The house button kit (v0.3.10, SOP §7; IRS's MakeButton, read at
+-- source): every button on the panel -- tabs included -- wears the
+-- same face: WHITE8X8 on WHITE8X8 with a 1px edge, the deep
+-- red-brown face (0.23, 0.06, 0.05), the house gold edge
+-- (0.85, 0.65, 0.25), and the family's highlight / pushed pair.
+-- No bare buttons, no stock button templates, anywhere on the
+-- panel (SOP §6 retires the stock close button with them).
+local function HouseBackdrop(b)
+	b:SetBackdrop({
+		bgFile = "Interface\\Buttons\\WHITE8X8",
+		edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
+	})
+	b:SetBackdropColor(0.23, 0.06, 0.05, 1)
+	b:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
+end
+
+local function KitTextures(b)
+	local hi = b:CreateTexture()
+	hi:SetAllPoints(b)
+	hi:SetColorTexture(1, 0.85, 0.4, 0.16)
+	b:SetHighlightTexture(hi)
+	local pu = b:CreateTexture()
+	pu:SetAllPoints(b)
+	pu:SetColorTexture(0, 0, 0, 0.28)
+	b:SetPushedTexture(pu)
+end
+
 local function CreateWindow()
 	window = CreateFrame("Frame", "IOPENFrame", UIParent, "BackdropTemplate")
 	window:SetSize(INFO_W, INFO_H)
@@ -1612,37 +1630,74 @@ local function CreateWindow()
 	title:SetPoint("CENTER", window, "TOP", 0, -34)
 	title:SetTextColor(0.83, 0.69, 0.22)
 
-	local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", -2, -2)
+	-- The subtitle (v0.3.10, SOP §5): the one-line tagline under
+	-- the title, GameFontNormalSmall in the label gold
+	-- (1, 0.87, 0.60), anchored to the title's BOTTOM (0, -2) --
+	-- the slot is always filled; it is what fills the banner
+	-- plate out. The SOP's title anchor is TOP (0, -17), which
+	-- presumes the twins' short names at 20pt; IOPEN's title
+	-- keeps its settled CENTRE (0, -34) anchor and the FitTitle
+	-- loop above -- the settled deviation for the family's
+	-- longest name -- and the subtitle hangs off the title
+	-- wherever the fit lands it.
+	local subtitle = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	subtitle:SetPoint("TOP", title, "BOTTOM", 0, -2)
+	subtitle:SetText("Every disenchant, lockbox and scroll in your bags, priced in one click.")
+	subtitle:SetTextColor(1, 0.87, 0.60)
+	window._subtitle = subtitle
 
-	-- Tabs in the family house shape (hairline gold edge, deep
-	-- red-brown face, pale-gold label, brighter gold when
-	-- selected), in a row at the TOP of the frame under the title
-	-- block -- IRS's tab-row placement -- fully clear of the page
-	-- region below them. At a Glance is the first tab and the
-	-- front-facing one (Jason's ruling, 2026-12-13); What's New
-	-- and About sit one click over.
+	-- The house X (v0.3.10, SOP §6): a BackdropTemplate button in
+	-- the house kit, 24x24 at TOPRIGHT (-6, -6), the letter X in
+	-- GameFontNormalLarge label gold -- NOT the stock
+	-- UIPanelCloseButton, which is retired family-wide. The X is
+	-- the only close on the panel; Esc still closes it too, via
+	-- UISpecialFrames above.
+	local close = CreateFrame("Button", nil, window, "BackdropTemplate")
+	close:SetSize(24, 24)
+	close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -6, -6)
+	HouseBackdrop(close)
+	KitTextures(close)
+	local closeLabel = close:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	closeLabel:SetAllPoints(close)
+	closeLabel:SetText("X")
+	closeLabel:SetTextColor(1, 0.87, 0.60)
+	close:SetFontString(closeLabel)
+	close:SetScript("OnClick", function() window:Hide() end)
+	window._closeButton = close
+
+	-- Tabs in the house kit (v0.3.10, SOP §§7-8): 104 wide, 24
+	-- high, pitch 110 from TOPLEFT (16, -68) -- IRS's tab row --
+	-- in a row at the TOP of the frame under the title block,
+	-- fully clear of the page region below them. Selection is
+	-- marked by the PAIR (SOP §8): the gold underline (tabW - 4
+	-- by 2 at BOTTOM (0, 2), (1, 0.82, 0.35)) shown only on the
+	-- active tab, AND the label contrast ShowTab drives. At a
+	-- Glance is the first tab and the front-facing one (Jason's
+	-- ruling, 2026-12-13); What's New and About sit one click
+	-- over.
 	local function TabButton(text, x, name)
 		local b = CreateFrame("Button", name, window, "BackdropTemplate")
-		b:SetSize(118, 22)
+		b:SetSize(104, 24)
 		b:SetPoint("TOPLEFT", window, "TOPLEFT", x, INFO_TAB_Y)
-		b:SetBackdrop({
-			bgFile = "Interface\\Buttons\\WHITE8X8",
-			edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
-		})
-		b:SetBackdropColor(0.10, 0.10, 0.11, 1)
-		b:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
-		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		HouseBackdrop(b)
+		KitTextures(b)
+		local u = b:CreateTexture()
+		u:SetSize(100, 2)
+		u:SetPoint("BOTTOM", b, "BOTTOM", 0, 2)
+		u:SetColorTexture(1, 0.82, 0.35, 1)
+		u:Hide()
+		b._underline = u
+		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		fs:SetAllPoints(b)
 		fs:SetText(text)
-		fs:SetTextColor(0.75, 0.72, 0.62)
+		fs:SetTextColor(0.70, 0.64, 0.55)
 		b:SetFontString(fs)
 		b.label = fs
 		return b
 	end
-	local glanceTab = TabButton("At a Glance", 30, "IOPENGlanceTab")
-	local newsTab = TabButton("What's New", 152, "IOPENWhatsNewTab")
-	local aboutTab = TabButton("About", 274, "IOPENAboutTab")
+	local glanceTab = TabButton("At a Glance", 16, "IOPENGlanceTab")
+	local newsTab = TabButton("What's New", 126, "IOPENWhatsNewTab")
+	local aboutTab = TabButton("About", 236, "IOPENAboutTab")
 	window._glanceTab = glanceTab
 	window._newsTab = newsTab
 	window._aboutTab = aboutTab
@@ -1673,7 +1728,8 @@ local function CreateWindow()
 		return page
 	end
 	MakeTextPage(newsPage)
-	MakeTextPage(aboutPage)
+	-- The About page is NOT a MakeTextPage any more (v0.3.10,
+	-- SOP §9): BuildAbout lays it out as separate blocks below.
 	window._glancePage = glancePage
 	window._newsPage = newsPage
 	window._aboutPage = aboutPage
@@ -1698,18 +1754,16 @@ local function CreateWindow()
 	minimapLabel:SetText("Show the minimap button")
 	window._minimapCheck = minimapCheck
 
+	-- The cycle button wears the house kit too (v0.3.10, SOP
+	-- §7: every button on the panel, no exceptions).
 	local modButton = CreateFrame("Button", "IOPENModifierButton", glancePage, "BackdropTemplate")
 	modButton:SetSize(150, 22)
 	modButton:SetPoint("TOPRIGHT", glancePage, "TOPRIGHT", 0, 1)
-	modButton:SetBackdrop({
-		bgFile = "Interface\\Buttons\\WHITE8X8",
-		edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
-	})
-	modButton:SetBackdropColor(0.10, 0.10, 0.11, 1)
-	modButton:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
-	local modLabel = modButton:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	HouseBackdrop(modButton)
+	KitTextures(modButton)
+	local modLabel = modButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	modLabel:SetAllPoints(modButton)
-	modLabel:SetTextColor(0.75, 0.72, 0.62)
+	modLabel:SetTextColor(1, 0.87, 0.60)
 	modButton:SetFontString(modLabel)
 	modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[DB().modifier])
 	modButton:SetScript("OnClick", function(self)
@@ -1746,27 +1800,30 @@ local function CreateWindow()
 	footnote:SetPoint("BOTTOMLEFT", glancePage, "BOTTOMLEFT", -10, 2)
 	footnote:SetWidth(INFO_TEXT_W)
 	footnote:SetJustifyH("LEFT")
-	footnote:SetTextColor(0.62, 0.60, 0.52)
+	footnote:SetTextColor(0.92, 0.90, 0.84) -- v0.3.10: body cream (SOP §10); the muted grey-brown is retired
 	footnote:SetText("Prices are labelled by their source: Auctionator average, AuctionMaster median, Auctioneer market, TSM realm value (desktop feed), or Vendor. Disenchant values are priced by a single source, never blended.")
 	window._footnote = footnote
 
-	do
-		-- Measure the rendered text and drop the OLDEST entry until
-		-- it fits the bounded region -- the list stays newest-first
-		-- and nothing ever spills past the bottom edge.
-		local parts = {}
-		for _, e in ipairs(WHATS_NEW) do
-			parts[#parts + 1] = "|cffffd200" .. e[1] .. "|r  " .. e[2]
-		end
-		while true do
-			newsPage._text:SetText(table.concat(parts, "\n\n"))
-			local h = newsPage._text:GetStringHeight()
-			if not h or h == 0 or h <= INFO_TEXT_H or #parts <= 1 then break end
-			parts[#parts] = nil
-		end
-		window._newsShown = #parts
-	end
-	aboutPage._text:SetText(BuildAboutText())
+	-- The footer (v0.3.10, SOP §12): the signature line, bottom
+	-- centre of every panel -- "An Ideal addon by Thaxtin" plus
+	-- an Also line per other PUBLISHED addon, name and slash
+	-- only, no descriptions -- in GameFontNormalSmall and the
+	-- signature dim gold (0.62, 0.53, 0.36). Present and
+	-- on-brand, deliberately quiet.
+	local footer = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	footer:SetPoint("BOTTOM", window, "BOTTOM", 0, 6)
+	footer:SetText("An Ideal addon by Thaxtin  |  Also: Ideal Reminder System (/irs)  |  Also: Ideal Dungeon Level Explorer (/idle)")
+	footer:SetTextColor(0.62, 0.53, 0.36)
+	window._footer = footer
+
+	-- What's New starts at publish (v0.3.10, SOP §11): the page
+	-- holds ONE line -- "Published <date>" -- and grows from
+	-- there, five versions at most, two-tier text as the entries
+	-- come. The date below is this build's date as placeholder;
+	-- HQ confirms the final date at the publish step. Pre-publish
+	-- build history never appears here; it lives in CHANGELOG.md.
+	newsPage._text:SetText("Published December 19, 2026")
+	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
 		local pages = { glance = glancePage, news = newsPage, about = aboutPage }
@@ -1774,11 +1831,16 @@ local function CreateWindow()
 		for key, page in pairs(pages) do
 			if key == which then page:Show() else page:Hide() end
 		end
+		-- Selection is the PAIR (v0.3.10, SOP §8; IRS's ShowTab
+		-- values): the active tab's label goes bright AND its
+		-- gold underline shows; the others dim and hide theirs.
 		for key, tab in pairs(tabs) do
 			if key == which then
 				tab.label:SetTextColor(1, 0.87, 0.60)
+				tab._underline:Show()
 			else
-				tab.label:SetTextColor(0.75, 0.72, 0.62)
+				tab.label:SetTextColor(0.70, 0.64, 0.55)
+				tab._underline:Hide()
 			end
 		end
 		window._tab = which

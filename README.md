@@ -1,6 +1,6 @@
 # Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
-**Status:** v0.3.9 publish candidate — the v0.3.8 provider build (prices from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, fixed order, every price labelled with its source, vendor floor; the pre-publish anomaly log stripped entirely) plus one fix: the banner title is re-measured every time the window opens, so it fits the banner plate instead of spilling past the sides of the pane. Not yet published — the publish waits on the last lockbox click confirmation, Thaxtin's publish word and the HQ gate.
+**Status:** v0.3.10 — the publish build: the v0.3.8 provider build (prices from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster, fixed order, every price labelled with its source, vendor floor; the pre-publish anomaly log stripped entirely) with the full family panel basics adopted whole — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title, the signature footer, the About page in spaced blocks, What's New starting at publish — and Titan filing its button under the family's own "Ideal" category.
 
 **Holding pen:**
 - Scroll tier-result price comparison — waiting on verified per-tier decipher-result data before it can be shown honestly.
