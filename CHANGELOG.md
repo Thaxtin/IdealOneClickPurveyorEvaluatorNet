@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.20
+
+- The minimap button's tooltip groups its left lines together: "Left click: At a Glance", then "Left-drag: move this button", with "Right click: menu" last.
+
 ## 0.3.19
 
 - The minimap button now moves the family way: press and hold the left button and drag it around the ring — a plain left click still opens the window, and a drag never fires the click. (Middle-drag is gone.)
