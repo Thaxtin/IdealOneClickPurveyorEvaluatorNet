@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.11"
+IOPEN.VERSION = "0.3.12"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1804,26 +1804,23 @@ local function CreateWindow()
 	footnote:SetText("Prices are labelled by their source: Auctionator average, AuctionMaster median, Auctioneer market, TSM realm value (desktop feed), or Vendor. Disenchant values are priced by a single source, never blended.")
 	window._footnote = footnote
 
-	-- The footer (v0.3.10, SOP §12; form revised v0.3.11 on
-	-- Thaxtin's ruling): the panel's OWN addon leads, carrying
-	-- the only slash; the credit follows it; the Also segments
-	-- are the other PUBLISHED addons' names only, no slashes,
-	-- no descriptions -- GameFontNormalSmall, signature dim
-	-- gold (0.62, 0.53, 0.36), bottom centre. Present and
-	-- on-brand, deliberately quiet.
-	-- v0.3.11 containment (Thaxtin's live catch on 0.3.10): the
-	-- v0.3.10 line carried no width limit and ran past both
-	-- edges of the 500px panel. The settled form is longer
-	-- still, so the string is width-limited to the panel and
-	-- centre-wrapped -- inside the panel, at the settled font,
-	-- until Thaxtin picks between the fitting treatments HQ
-	-- has taken to him (two lines at this size, or one line
-	-- fitted smaller). No spill, no unilateral shrink.
+	-- The footer (v0.3.10, SOP §12; FINAL form v0.3.12, settled
+	-- by Thaxtin himself 2026-12-19): the credit, then this
+	-- addon's own name and slash -- and nothing else. The About
+	-- page already lists the other addons; the footer does not
+	-- repeat them. This supersedes both of 2026-12-19's earlier
+	-- forms (the Also-segments line and the own-name-first
+	-- line). GameFontNormalSmall, signature dim gold
+	-- (0.62, 0.53, 0.36), bottom centre. Present and on-brand,
+	-- deliberately quiet.
+	-- Containment (v0.3.11, Thaxtin's live catch on 0.3.10):
+	-- the string is width-limited to the panel and centred,
+	-- so no footer form can ever run past its edges again.
 	local footer = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	footer:SetPoint("BOTTOM", window, "BOTTOM", 0, 6)
 	footer:SetWidth(INFO_W - 32)
 	footer:SetJustifyH("CENTER")
-	footer:SetText("Ideal One-Click Purveyor, Evaluator & Net (/iopen) — an Ideal addon by Thaxtin | Also: Ideal Reminder System | Also: Ideal Dungeon Level Explorer")
+	footer:SetText("An Ideal addon by Thaxtin — Ideal One-Click Purveyor, Evaluator & Net (/iopen)")
 	footer:SetTextColor(0.62, 0.53, 0.36)
 	window._footer = footer
 
