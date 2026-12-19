@@ -1,6 +1,6 @@
 package-as: IdealOneClickPurveyorEvaluatorNet
 
-manual-changelog: CHANGELOG.md
+enable-nolib-creation: no
 
 ignore:
-    - .github
+  - .github

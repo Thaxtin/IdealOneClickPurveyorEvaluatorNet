@@ -1265,7 +1265,7 @@ local function BuildAboutText()
 		.. "Questions or bugs: leave a comment on this addon's CurseForge page.\n\n"
 		.. "|cffffd200Other Ideal addons:|r\n"
 		.. "Ideal Reminder System (IRS) — Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.\n\n"
-		.. "Ideal Dungeon Level Explorer (IDLE) — dungeon timing at a glance: the level you can pick up all of its quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).\n\n"
+		.. "Ideal Dungeon Level Explorer (IDLE) — dungeon timing at a glance: the level you can pick up all of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).\n\n"
 		.. "|cffffd200Notes:|r\n"
 		.. "Open the window with /iopen or by left-clicking the golden key minimap button (right-click it to choose the bag-click modifier; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.\n\n"
 		.. "What changed in each build: see the What's New tab."
