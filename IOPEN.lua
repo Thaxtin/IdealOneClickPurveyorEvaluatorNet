@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.16"
+IOPEN.VERSION = "0.3.17"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1233,12 +1233,82 @@ local function BuildAbout(page)
 		local ok, v = pcall(getMeta, ADDON, "Version")
 		if ok and type(v) == "string" and v ~= "" then version = v end
 	end
+	-- The About SCROLLS (v0.3.17; HQ's hook from the 0.3.10 gate:
+	-- the scroll rides the build that first grows the family
+	-- section -- this one, four entries). The construction is
+	-- IGUI's MakeScrollText (its Options.lua, the family's
+	-- scrolling-page precedent), adapted from one long text to
+	-- measured blocks: a plain ScrollFrame inset into the page,
+	-- the blocks on the scroll child, and the family scrollbar --
+	-- a plain Slider wearing a WHITE8X8 thumb in muted gold
+	-- (0.55, 0.48, 0.3), IRS's pattern via SOP §8 -- which hides
+	-- when the content fits whole. The page opens at its top:
+	-- ShowTab and the window's OnShow both reset the scroll.
+	local scroll = CreateFrame("ScrollFrame", nil, page)
+	scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+	scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -28, 0)
+	local child = CreateFrame("Frame", nil, scroll)
+	child:SetSize(INFO_TEXT_W - 28, 1)
+	scroll:SetScrollChild(child)
+	local bar = CreateFrame("Slider", nil, page)
+	bar:SetOrientation("VERTICAL")
+	bar:SetWidth(10)
+	bar:SetPoint("TOPRIGHT", page, "TOPRIGHT", -14, 0)
+	bar:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -14, 0)
+	bar:SetMinMaxValues(0, 0)
+	bar:SetValueStep(1)
+	bar:SetValue(0)
+	local thumb = bar:CreateTexture(nil, "OVERLAY")
+	thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+	thumb:SetVertexColor(0.55, 0.48, 0.3)
+	thumb:SetSize(10, 36)
+	bar:SetThumbTexture(thumb)
+	bar:Hide()
+	local function RefreshScrollBar()
+		local range = math.max(0, (child:GetHeight() or 0) - (scroll:GetHeight() or 0))
+		bar:SetMinMaxValues(0, range)
+		local v = scroll:GetVerticalScroll() or 0
+		if v > range then
+			v = range
+			scroll:SetVerticalScroll(v)
+		end
+		page._barSync = true
+		bar:SetValue(v)
+		page._barSync = false
+		bar:SetShown(range > 0)
+	end
+	bar:SetScript("OnValueChanged", function(_, value)
+		if page._barSync then return end
+		scroll:SetVerticalScroll(value or 0)
+	end)
+	local function Wheel(delta)
+		local range = scroll:GetVerticalScrollRange() or 0
+		local new = (scroll:GetVerticalScroll() or 0) - (delta or 0) * 24
+		if new < 0 then new = 0 end
+		if new > range then new = range end
+		scroll:SetVerticalScroll(new)
+		RefreshScrollBar()
+	end
+	scroll:EnableMouseWheel(true)
+	scroll:SetScript("OnMouseWheel", function(_, delta) Wheel(delta) end)
+	bar:EnableMouseWheel(true)
+	bar:SetScript("OnMouseWheel", function(_, delta) Wheel(delta) end)
+	scroll:SetScript("OnShow", function() RefreshScrollBar() end)
+	page._scroll = scroll
+	page._scrollChild = child
+	page._scrollBar = bar
+	page._refreshScrollBar = RefreshScrollBar
+	page._resetScroll = function()
+		scroll:SetVerticalScroll(0)
+		RefreshScrollBar()
+	end
+
 	local blocks, plain = {}, {}
 	local offset = 0
 	local function Block(text, font, r, g, b, gap)
-		local fs = page:CreateFontString(nil, "OVERLAY", font)
-		fs:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -offset)
-		fs:SetWidth(INFO_TEXT_W)
+		local fs = child:CreateFontString(nil, "OVERLAY", font)
+		fs:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -offset)
+		fs:SetWidth(INFO_TEXT_W - 28)
 		fs:SetJustifyH("LEFT")
 		fs:SetTextColor(r, g, b)
 		fs:SetText(text)
@@ -1255,11 +1325,18 @@ local function BuildAbout(page)
 	Block("Other Ideal addons:", "GameFontNormal", 1, 0.82, 0)
 	Block("|cffffd200" .. "Ideal Reminder System (IRS)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up all of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Monster Observation Bank (IMOB)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Gold Overview, Live Display (IGOLD)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Your gold, day by day: today's net, yesterday, this week and this month, every character's balance and the all-characters total." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("Notes:", "GameFontNormal", 1, 0.82, 0)
 	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it for its menu; middle-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
 	page._blocks = blocks
 	page._plainText = table.concat(plain, "\n\n")
+	-- The child is exactly as tall as the flow (less the last
+	-- block's trailing gap, plus IGUI's small bottom pad), and
+	-- the bar learns whether it is needed.
+	child:SetHeight(math.max(offset - 14 + 8, 1))
+	RefreshScrollBar()
 end
 
 local window, rows = nil, {}
@@ -1848,6 +1925,9 @@ local function CreateWindow()
 		for key, page in pairs(pages) do
 			if key == which then page:Show() else page:Hide() end
 		end
+		-- The About opens at its top (SOP §9): its scroll resets
+		-- on every tab select, as IGUI's pages do.
+		if which == "about" and aboutPage._resetScroll then aboutPage._resetScroll() end
 		-- Selection is the PAIR (v0.3.10, SOP §8; IRS's ShowTab
 		-- values): the active tab's label goes bright AND its
 		-- gold underline shows; the others dim and hide theirs.
@@ -1872,6 +1952,8 @@ local function CreateWindow()
 		if self._underlay then self._underlay:Show() end
 		FitTitle() -- v0.3.9: re-fit now the title has been laid out
 		RefreshWindow()
+		-- The About opens at its top whenever the panel does.
+		if window._tab == "about" and aboutPage._resetScroll then aboutPage._resetScroll() end
 	end)
 	return window
 end

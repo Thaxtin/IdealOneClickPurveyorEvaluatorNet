@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.17
+
+- The publish build. The About page now scrolls (its family section names Ideal Reminder System, Ideal Dungeon Level Explorer, Ideal Monster Observation Bank and Ideal Gold Overview, Live Display — the addons published alongside this one), and the Titan button's tooltip wording matches the family's standard form.
+
 ## 0.3.16
 
 - The minimap button's right-click menu is now the addon's full menu: the bag-click modifier choices, plus Open IOPEN and Hide minimap button — the same entries the Titan Panel menu carries, which gains its own Open IOPEN entry to match. The minimap tooltip's right-click line now simply says "Right click: menu".

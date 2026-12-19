@@ -116,7 +116,7 @@ local function BuildTitanTooltip(tooltip)
 	-- Every button tooltip states what its clicks do (family
 	-- rule, 2026-12-19) -- the minimap tooltip already did.
 	tooltip:AddLine("Left click: At a Glance", 1, 1, 1)
-	tooltip:AddLine("Right click: Titan button options", 1, 1, 1)
+	tooltip:AddLine("Right click: Options", 1, 1, 1) -- Thaxtin's standard wording (2026-12-19): the hover is on the button, so the line names neither Titan nor the button -- the menu that opens IS the options
 end
 IOPEN.BuildTitanTooltip = BuildTitanTooltip
 
