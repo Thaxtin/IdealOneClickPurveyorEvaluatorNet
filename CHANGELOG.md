@@ -1,5 +1,9 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 0.3.14
+
+- Fixed: the footer still rode too low, against the panel's bottom border. It now sits at the same height as IMOB's footer, with the same clear space around it — the pages end higher to make the room.
+
 ## 0.3.13
 
 - Fixed: the footer sat in the panel's bottom border, struck through by the border and crowded under the footnote — unreadable. The pages now end higher, the footnote (which wraps to three lines) has its full room, and the footer rides in its own clear band at the bottom.

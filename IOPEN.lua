@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "0.3.13"
+IOPEN.VERSION = "0.3.14"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
@@ -1200,7 +1200,7 @@ local SECTIONS = {
 local INFO_W, INFO_H = 500, 580
 local INFO_TAB_Y = -68        -- tab row top offset (SOP §8's row anchor; the banner plate spans -8..-60)
 local INFO_TEXT_TOP = -100    -- page region top offset (below tabs)
-local INFO_TEXT_BOTTOM = 30   -- page region bottom margin (v0.3.13: raised from 14 -- the footer band lives below the pages now, and the footnote rides the page's bottom edge)
+local INFO_TEXT_BOTTOM = 40   -- page region bottom margin (v0.3.14: IMOB's footer strip, adopted on Thaxtin's direction -- the views end at +40 and the footer owns the strip below; it was 14 at first, then 30 in v0.3.13, still too low)
 local INFO_TEXT_W = INFO_W - 44
 local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 
@@ -1817,7 +1817,7 @@ local function CreateWindow()
 	-- the string is width-limited to the panel and centred,
 	-- so no footer form can ever run past its edges again.
 	local footer = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	footer:SetPoint("BOTTOM", window, "BOTTOM", 0, 8) -- v0.3.13: its own clear band (at 6 the border art struck through it, under a three-line footnote)
+	footer:SetPoint("BOTTOM", window, "BOTTOM", 0, 14) -- IMOB's exact anchor (its panel.lua footer, live-approved by Thaxtin 2026-12-19): clear of the border art, clear of the footnote above it
 	footer:SetWidth(INFO_W - 32)
 	footer:SetJustifyH("CENTER")
 	footer:SetText("An Ideal addon by Thaxtin — Ideal One-Click Purveyor, Evaluator & Net (/iopen)")
