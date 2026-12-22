@@ -1,10 +1,11 @@
 ## Interface: 16001
 ## Title: Ideal One-Click Purveyor, Evaluator & Net
-## Notes: Bag tooltips with labelled auction prices for disenchant items, lockboxes and Comprehension scrolls in WoW Forever, an At a Glance list, and one-click bag clicks. Prices come from Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster when installed. /iopen
+## Notes: Every disenchant, lockbox and scroll in your bags, priced in one click.
 ## Author: Thaxtin
-## Version: 1.0.0
+## Version: 1.0.1
 ## X-Curse-Project-ID: 1888142
 ## X-Wago-ID: YK9OzwNL
+## X-WoWI-ID: 27405
 ## IconTexture: Interface\AddOns\IdealOneClickPurveyorEvaluatorNet\IdealSeal
 ## SavedVariables: IdealOneClickPurveyorEvaluatorNetDB
 ## OptionalDeps: Auctionator, AuctionMaster, Auc-Advanced, TradeSkillMaster, Titan

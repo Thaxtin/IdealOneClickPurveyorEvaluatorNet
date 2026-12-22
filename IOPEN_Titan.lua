@@ -12,8 +12,7 @@
 --
 -- This file reads no game state of its own: the bar label, tooltip
 -- content and click behaviour all pull from the core's functions
--- (IOPEN.ToggleWindow, IOPEN.ToggleModifierMenu, IOPEN.SetModifier,
--- IOPEN.HeaderVersion, IOPEN.CurrentModifier, IOPEN.MODIFIER_LABEL,
+-- (IOPEN.ToggleWindow, IOPEN.HeaderVersion, IOPEN.CountsLine,
 -- IOPEN.MINIMAP_ICON), so there is one source of truth and the two
 -- surfaces can never disagree. It is self-guarded: when LibStub /
 -- LibDataBroker (or Titan) is absent, RegisterTitan registers
@@ -60,15 +59,15 @@ local ADDON, IOPEN = ...
 -- control vars itself (Show Icon / Show Label Text / Show Plugin
 -- Text / Show Colored Text, Display on Right Side, Hide). IGOLD's
 -- right click has run exactly this shape since its v0.2.2/v0.2.3;
--- IOPEN's generator adds the four bag-click modifiers as radios
--- (root:CreateRadio, the same call Titan's own selector helpers
--- make), each wired to IOPEN.SetModifier, the one door every modifier
--- surface uses. Before the menu opens, the hover tooltip is
--- hidden (IGOLD v0.2.3's live fix): Titan shows LDB hovers in its
--- own TitanPanelTooltip frame, and an unhidden tooltip sits over
+-- IOPEN's generator adds only its Open entry (SOP §17: the
+-- bag-click modifier is a set-once panel control, so it stays
+-- off the menu), and Titan appends its standard block after it.
+-- Before the menu opens, the hover tooltip is hidden (IGOLD
+-- v0.2.3's live fix): Titan shows LDB hovers in its own
+-- TitanPanelTooltip frame, and an unhidden tooltip sits over
 -- the menu. Where Titan_Menu is absent (an older Titan, another
--- LDB display), the fallback is IOPEN's own tick menu, anchored
--- to the clicked frame -- the anchor follows the door used.
+-- LDB display), right click hides the hover and does nothing
+-- else -- there is no fallback menu.
 --
 -- The plugin LIST entry (v0.3.1; field swap v0.3.2):
 -- TitanLDB.lua builds the registry with menuText = obj.label
@@ -98,24 +97,13 @@ local titanObject = nil
 local function BuildTitanTooltip(tooltip)
 	if not tooltip or not tooltip.AddLine then return end
 	tooltip:AddLine("IOPEN " .. IOPEN.HeaderVersion())
-	-- v0.3.15: the container's headline -- section counts from
-	-- the panel's own scan, non-empty sections only; an empty
-	-- scan says so plainly instead of printing three zeroes.
-	if IOPEN.SectionCounts then
-		local de, lockboxes, scrolls = IOPEN.SectionCounts()
-		if de + lockboxes + scrolls == 0 then
-			tooltip:AddLine("Nothing in your bags for IOPEN right now", 1, 1, 1)
-		else
-			local parts = {}
-			if de > 0 then parts[#parts + 1] = "Disenchant: " .. de end
-			if lockboxes > 0 then parts[#parts + 1] = "Lockboxes: " .. lockboxes end
-			if scrolls > 0 then parts[#parts + 1] = "Scrolls: " .. scrolls end
-			tooltip:AddLine(table.concat(parts, " \194\183 "), 1, 1, 1)
-		end
+	-- The information block (SOP §19) is the core's one shared
+	-- construction, so this tooltip and the minimap button's
+	-- carry the same counts in the same words.
+	if IOPEN.CountsLine then
+		tooltip:AddLine(IOPEN.CountsLine(), 1, 1, 1)
 	end
-	-- Every button tooltip states what its clicks do (family
-	-- rule, 2026-12-19) -- the minimap tooltip already did.
-	tooltip:AddLine("Left click: At a Glance", 1, 1, 1)
+	tooltip:AddLine("Left click: toggle panel", 1, 1, 1)
 	tooltip:AddLine("Right click: Options", 1, 1, 1) -- Thaxtin's standard wording (2026-12-19): the hover is on the button, so the line names neither Titan nor the button -- the menu that opens IS the options
 end
 IOPEN.BuildTitanTooltip = BuildTitanTooltip
@@ -134,32 +122,14 @@ local function HideHoverTooltips()
 	end
 end
 
-local TITAN_MODIFIER_ORDER = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
-
 -- The generator Titan_Menu.AddContextMenu calls with the plugin
--- frame and the menu's root description: our items only -- Titan
--- appends its standard control vars after us. An Open button
--- first (v0.3.16, the family rule "no button is one-click":
--- the menu carries the same entries as the minimap button's own
--- menu; Titan 9.3.7's menu root supports CreateButton exactly
--- as it supports CreateRadio -- TitanMenu.lua:622-624, :744),
--- then one radio per modifier, ticked on the current one, each
--- selecting through IOPEN.SetModifier exactly as the minimap
--- menu's rows do.
+-- frame and the menu's root description: our one entry only --
+-- Titan appends its standard control vars after us. The
+-- bag-click modifier stays on the panel (SOP §17).
 local function TitanMenuGenerator(frame, root)
 	if not root then return end
 	if type(root.CreateButton) == "function" then
 		root:CreateButton("Open IOPEN", function() IOPEN.ToggleWindow() end)
-	end
-	local titanMenu = Titan_Menu
-	if titanMenu and type(titanMenu.AddText) == "function" then
-		titanMenu.AddText(root, "Bag clicks use:")
-	end
-	if type(root.CreateRadio) ~= "function" then return end
-	for _, key in ipairs(TITAN_MODIFIER_ORDER) do
-		root:CreateRadio(IOPEN.MODIFIER_LABEL[key],
-			function() return IOPEN.CurrentModifier() == key end,
-			function() IOPEN.SetModifier(key) end)
 	end
 end
 IOPEN.TitanMenuGenerator = TitanMenuGenerator
@@ -169,17 +139,16 @@ local function OnTitanClick(frame, button)
 		HideHoverTooltips()
 		local titanMenu = Titan_Menu
 		if type(titanMenu) == "table" and type(titanMenu.AddContextMenu) == "function" then
-			-- Never two menus at once: our own tick menu closes
-			-- as Titan's opens.
-			IOPEN.HideModifierMenu()
 			titanMenu.AddContextMenu(frame, TitanMenuGenerator)
-			return
 		end
-		-- Fallback: our own tick menu under the clicked frame.
-		IOPEN.ToggleModifierMenu(frame)
-	else
+		-- No Titan_Menu: the hover is hidden and nothing else
+		-- happens -- there is no fallback menu.
+	elseif button == "LeftButton" then
 		IOPEN.ToggleWindow()
 	end
+	-- Middle click (and anything else) does nothing: middle
+	-- click is not used by default family-wide (SOP §19) and no
+	-- use for it here has been discussed with Thaxtin.
 end
 
 -- Rewrite the menu entry Titan registered for this plugin to the

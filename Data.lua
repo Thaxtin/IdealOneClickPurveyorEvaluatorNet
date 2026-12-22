@@ -97,8 +97,9 @@ IOPEN.DisenchantableExtra = {
 -- The four Classic wands are in Disenchantry 1.2.7's base exclusion list;
 -- the five Forever wands are corroborated by TWO independent addons
 -- (Disenchantry's Forever list + Molinari's Camelot list, 2026-12-04
--- sweep). Novice's Practice Wand (247789) is single-source (Disenchantry
--- only) and is deliberately NOT in this list: unverified stays unshipped.
+-- sweep). Novice's Practice Wand (247789) needs no entry here: it was
+-- verified Common quality on 2026-12-19, so the quality gate already
+-- refuses it before any exclusion list is consulted.
 IOPEN.NoDisenchant = {
 	[11287] = true, -- Lesser Magic Wand
 	[11288] = true, -- Greater Magic Wand

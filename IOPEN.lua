@@ -37,9 +37,8 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.0.0"
+IOPEN.VERSION = "1.0.1"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
-IOPEN.WHATSNEW = "First published build: the window now wears the full family panel basics — house-kit buttons and tabs with the selection pair, the house X, a subtitle under the title and the signature footer, the About page in spaced blocks — and Titan files its button under the family's own Ideal category."
 
 local SPELL_DISENCHANT = 13262
 local SPELL_PICK_LOCK = 1804
@@ -65,7 +64,7 @@ end
 IOPEN.Print = Print
 
 --------------------------------------------------------------------------
--- Settings (account-wide, so the What's New line fires once per account)
+-- Settings (account-wide)
 --------------------------------------------------------------------------
 -- One-time copy-over migration (v0.3.7; family rule 2026-12-15 --
 -- SavedVariables globals carry the addon's full name): settings used
@@ -121,8 +120,8 @@ end
 
 --------------------------------------------------------------------------
 -- Bag-click modifier names (used by the At a Glance cycle button,
--- the minimap button's tick menu, the bag-tooltip hint line, the
--- in-bag fallback and the slash command alike). The overlay routes
+-- the bag-tooltip hint line, the in-bag fallback and the slash
+-- command alike). The overlay routes
 -- its click through the MODIFIED type attribute for the chosen
 -- modifier ("alt-type1" and kin) -- Molinari's shape, record-proven
 -- in the Lab's probe round 2 (2026-12-13); see ArmOverlayButton.
@@ -130,7 +129,6 @@ end
 -- alike, so no stale route survives a modifier switch or an upgrade.
 --------------------------------------------------------------------------
 local MODIFIER_LABEL = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift", CTRLALT = "Ctrl+Alt" }
-IOPEN.MODIFIER_LABEL = MODIFIER_LABEL -- the Titan file's menu radios read the same labels
 local MODIFIER_TYPE_ATTRIBUTE = { ALT = "alt-type1", CTRL = "ctrl-type1", SHIFT = "shift-type1", CTRLALT = "alt-ctrl-type1" }
 
 --------------------------------------------------------------------------
@@ -1177,10 +1175,10 @@ end
 -- the old container's content -- the three sections with their
 -- numbers -- with the two settings at its top: the bag-click
 -- modifier cycle button and the "Show the minimap button" tick
--- (the old options strip at the container's bottom is gone with
--- the container). What's New starts at publish (v0.3.10, SOP §11:
--- one "Published <date>" line, growing from there); About is
--- built to the family master copy. The skin is the container's
+-- (the old options strip at the
+-- container's bottom is gone with the container). What's New
+-- starts at publish (v0.3.10, SOP §11: one "Published <date>"
+-- line, growing from there); About follows SOP §9. The skin is the container's
 -- family panel (v0.1.5): IRS's marble background under IDLE's gold
 -- border, the WHITE8X8 opacity underlay, and (v0.3.2) the drawn
 -- family banner plate with the version read from the .toc, over
@@ -1210,22 +1208,21 @@ local INFO_TEXT_H = INFO_H + INFO_TEXT_TOP - INFO_TEXT_BOTTOM
 -- pre-publish build history that used to sit in a table here lives
 -- in CHANGELOG.md now; the page itself is set in CreateWindow.
 
--- About page, built to the family master copy
--- (~/workspace/addons/about-tab-master.md): heading with the version
--- read from the build at runtime, author, this addon's own
--- description paragraph, licence, the shared help line, the family
--- section listing the OTHER Ideal addons (never itself), this
--- addon's own brief notes, and the pointer line. Shared lines are
--- word-for-word the master's.
--- v0.3.10 (SOP §9): the page is SEPARATE wrapped blocks at measured
--- positions with real gaps between them -- never one string packed
--- line to line. The heading wears GameFontNormalLarge, the prose
+-- About page, built to SOP §9's settled shape: nothing on the
+-- page describes the addon itself. Heading with the version read
+-- from the build at runtime, author line, open line, the merged
+-- CurseForge pointer with its copyable address, licence, the
+-- family section listing the OTHER published Ideal addons (never
+-- itself) under the copyable author-page address, and the What's
+-- New pointer. The canonical family lines live in SOP §9 and
+-- nowhere else; about-tab-master.md is struck as a source.
+-- The page is SEPARATE wrapped blocks at measured positions with
+-- real gaps between them -- never one string packed line to
+-- line. The heading wears GameFontNormalLarge, the prose
 -- GameFontNormal in body cream (0.92, 0.90, 0.84), the section
--- headings landmark gold, and each family entry's name rides in
--- landmark gold inline while its description stays cream. No
--- scroll frame in this build: the published-only family section
--- is two entries and the page fits whole -- the scroll rides the
--- build where growth first needs it.
+-- headings landmark gold, copyable addresses pale gold, and each
+-- family entry's name rides in landmark gold inline while its
+-- description stays cream.
 local function BuildAbout(page)
 	local version = IOPEN.VERSION
 	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -1317,18 +1314,44 @@ local function BuildAbout(page)
 		offset = offset + fs:GetStringHeight() + (gap or 14)
 		return fs
 	end
+	-- A copyable address reads as page text, not a form field:
+	-- no backdrop, pale gold, and clicking it highlights the
+	-- whole address for copy (the client cannot open browser
+	-- links). Any edit is reverted, so the address on the page
+	-- can never be changed.
+	local function Copyable(address, gap)
+		local box = CreateFrame("EditBox", nil, child)
+		box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -offset)
+		box:SetSize(INFO_TEXT_W - 28, 16)
+		box:SetFontObject("GameFontNormal")
+		box:SetJustifyH("LEFT")
+		box:SetTextColor(1, 0.87, 0.60)
+		box:SetAutoFocus(false)
+		box:EnableMouse(true)
+		box:SetText(address)
+		box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+		box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+		box:SetScript("OnTextChanged", function(self)
+			if self:GetText() ~= address then self:SetText(address) end
+		end)
+		blocks[#blocks + 1] = box
+		plain[#plain + 1] = address
+		offset = offset + 16 + (gap or 14)
+		return box
+	end
 	Block(IOPEN.FULLNAME .. " " .. version, "GameFontNormalLarge", 1, 0.82, 0, 16)
-	Block("Author: Thaxtin", "GameFontNormal", 0.92, 0.90, 0.84)
-	Block("Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its price, labelled with the add-on it came from — and a modifier-click in your bags that processes each in one click, for WoW Forever.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Thaxtin, author of the Ideal addons", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("Open with /iopen, the golden-key minimap button, or the Titan Panel button.", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("For full instructions, questions, or to report a problem, see this addon's page on CurseForge:", "GameFontNormal", 0.92, 0.90, 0.84)
+	Copyable("https://www.curseforge.com/wow/addons/ideal-one-click-purveyor-evaluator-net")
 	Block("MIT License — Copyright (c) 2026 Thaxtin", "GameFontNormal", 0.92, 0.90, 0.84)
-	Block("Questions or bugs: leave a comment on this addon's CurseForge page.", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("Other Ideal addons:", "GameFontNormal", 1, 0.82, 0)
-	Block("|cffffd200" .. "Ideal Reminder System (IRS)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Lightweight buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
-	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up all of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Copyable("https://www.curseforge.com/members/IdealThaxtin")
+	Block("|cffffd200" .. "Ideal Reminder System (IRS)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up ALL of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Monster Observation Bank (IMOB)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Gold Overview, Live Display (IGOLD)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Your gold, day by day: today's net, yesterday, this week and this month, every character's balance and the all-characters total." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
-	Block("Notes:", "GameFontNormal", 1, 0.82, 0)
-	Block("Open the window with /iopen or by left-clicking the golden key minimap button (right-click it for its menu; left-drag it to move it). Hover an item in your bags to see its numbers on its tooltip. Hold Alt and click an item in your bags to disenchant it, open it, or comprehend it in one click (/iopen alt, ctrl, shift or ctrlalt changes the modifier). The At a Glance tab lists everything in your bags with its numbers — click a row there, then click the item in your bags.", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
 	page._blocks = blocks
 	page._plainText = table.concat(plain, "\n\n")
@@ -1344,26 +1367,17 @@ local headers = {}
 local glancePage = nil
 
 -- One door for changing the bag-click modifier: the At a Glance
--- cycle button, the minimap button's right-click tick menu and the
--- /iopen slash commands all come through here, so the saved value,
--- the cycle button's face and the chat line can never drift apart.
+-- cycle button and the /iopen slash commands both come through
+-- here, so the saved value and the cycle button's face can never
+-- drift apart. No chat confirmation prints (Thaxtin's ruling,
+-- 2026-12-21: no general chat chatter; the panel shows the
+-- current modifier).
 local function SetModifier(key)
 	DB().modifier = key
 	if window and window._modButton then
 		window._modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[key])
 	end
-	Print("Bag clicks now use " .. MODIFIER_LABEL[key] .. " + click.")
 end
-IOPEN.SetModifier = SetModifier -- the Titan file's menu radios select through here
-
--- The current bag-click modifier, read-only: the Titan file's menu
--- generator ticks its radios against this, so the saved setting has
--- exactly one reader shape outside the core.
-local function CurrentModifier()
-	return DB().modifier
-end
-IOPEN.CurrentModifier = CurrentModifier
-
 local ApplyMinimapVisibility -- forward declaration (minimap section below)
 
 local function GetRow(index)
@@ -1422,14 +1436,25 @@ local function ScanBags()
 	return found
 end
 
--- The Titan tooltip's counts (v0.3.15, Thaxtin's call): the same
+-- The button tooltips' information block (SOP §19): the same
 -- scan the At a Glance list runs, counted per section -- rows,
 -- actionable and informational alike, exactly what the panel
--- would list. Exported for IOPEN_Titan.lua's tooltip builder.
-function IOPEN.SectionCounts()
+-- would list. One construction serves both buttons, so the
+-- minimap and Titan tooltips can never drift apart; exported
+-- for IOPEN_Titan.lua's tooltip builder.
+local function CountsLine()
 	local found = ScanBags()
-	return #found.disenchant, #found.lockboxes, #found.scrolls
+	local de, lockboxes, scrolls = #found.disenchant, #found.lockboxes, #found.scrolls
+	if de + lockboxes + scrolls == 0 then
+		return "Nothing in your bags for IOPEN right now"
+	end
+	local parts = {}
+	if de > 0 then parts[#parts + 1] = "Disenchant: " .. de end
+	if lockboxes > 0 then parts[#parts + 1] = "Lockboxes: " .. lockboxes end
+	if scrolls > 0 then parts[#parts + 1] = "Scrolls: " .. scrolls end
+	return table.concat(parts, " \194\183 ")
 end
+IOPEN.CountsLine = CountsLine
 
 local function RefreshWindow()
 	if not window then return end
@@ -1716,7 +1741,7 @@ local function CreateWindow()
 	title:SetPoint("CENTER", window, "TOP", 0, -34)
 	title:SetTextColor(0.83, 0.69, 0.22)
 
-	-- The subtitle (v0.3.10, SOP §5): the one-line tagline under
+	-- The subtitle (v0.3.10, SOP §5): the functional fact line under
 	-- the title, GameFontNormalSmall in the label gold
 	-- (1, 0.87, 0.60), anchored to the title's BOTTOM (0, -2) --
 	-- the slot is always filled; it is what fills the banner
@@ -1728,7 +1753,7 @@ local function CreateWindow()
 	-- wherever the fit lands it.
 	local subtitle = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	subtitle:SetPoint("TOP", title, "BOTTOM", 0, -2)
-	subtitle:SetText("Every disenchant, lockbox and scroll in your bags, priced in one click.")
+	subtitle:SetText("Every price comes from one source, never blended.")
 	subtitle:SetTextColor(1, 0.87, 0.60)
 	window._subtitle = subtitle
 
@@ -1824,9 +1849,9 @@ local function CreateWindow()
 	-- the "Show the minimap button" tick (house rule, 2026-12-05:
 	-- every Ideal minimap button can be hidden from the options;
 	-- /iopen is the way back in) and the family-coloured cycle
-	-- button stepping the bag-click modifier through Alt, Ctrl,
-	-- Shift and Ctrl+Alt -- the same choice the minimap button's
-	-- right-click tick menu and the /iopen slash commands make.
+	-- button stepping the bag-click
+	-- modifier through Alt, Ctrl, Shift and Ctrl+Alt -- the same
+	-- choice the /iopen slash commands make.
 	local minimapCheck = CreateFrame("CheckButton", "IOPENMinimapCheck", glancePage, "UICheckButtonTemplate")
 	minimapCheck:SetSize(24, 24)
 	minimapCheck:SetPoint("TOPLEFT", glancePage, "TOPLEFT", 0, 0)
@@ -1839,6 +1864,7 @@ local function CreateWindow()
 	minimapLabel:SetPoint("LEFT", minimapCheck, "RIGHT", 2, 0)
 	minimapLabel:SetText("Show the minimap button")
 	window._minimapCheck = minimapCheck
+	window._minimapLabel = minimapLabel
 
 	-- The cycle button wears the house kit too (v0.3.10, SOP
 	-- §7: every button on the panel, no exceptions).
@@ -1861,6 +1887,12 @@ local function CreateWindow()
 			end
 		end
 	end)
+	modButton:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Click to cycle the bag-click modifier.")
+		GameTooltip:Show()
+	end)
+	modButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	window._modButton = modButton
 
 	for _, section in ipairs(SECTIONS) do
@@ -1910,13 +1942,12 @@ local function CreateWindow()
 	footer:SetTextColor(0.62, 0.53, 0.36)
 	window._footer = footer
 
-	-- What's New starts at publish (v0.3.10, SOP §11): the page
-	-- holds ONE line -- "Published <date>" -- and grows from
-	-- there, five versions at most, two-tier text as the entries
-	-- come. The date below is this build's date as placeholder;
-	-- HQ confirms the final date at the publish step. Pre-publish
-	-- build history never appears here; it lives in CHANGELOG.md.
-	newsPage._text:SetText("Published December 19, 2026")
+	-- What's New starts at publish (v0.3.10, SOP §11): the
+	-- newest entry sits above the "Published <date>" line, five
+	-- versions at most, the version in landmark gold over body
+	-- cream. Pre-publish build history never appears here; it
+	-- lives in CHANGELOG.md.
+	newsPage._text:SetText("|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
 	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
@@ -1974,14 +2005,14 @@ IOPEN.ToggleWindow = ToggleWindow -- the Titan button's left click opens the win
 
 --------------------------------------------------------------------------
 -- Minimap button (v0.1.1; the IRS/IDLE family pattern, hand-rolled,
--- no libraries). Three jobs (v0.2.0, Jason's design, settled
--- 2026-12-13): LEFT click opens/closes the window (on At a
--- Glance); RIGHT click opens a small tick menu choosing the
--- bag-click modifier; LEFT-press-and-hold-drag is the move
--- handle (v0.3.19, the family drag standard, SOP §15) -- the
--- button is registered for drag on the left button, and the
--- drag guard in the click (IRS's dragMoved shape) keeps a
--- drag from ever firing the click.
+-- no libraries). Two jobs: LEFT click toggles the panel;
+-- LEFT-press-and-hold-drag is the move handle (v0.3.19, the
+-- family drag standard, SOP §15) -- the button is registered
+-- for drag on the left button, and the drag guard in the click
+-- (IRS's dragMoved shape) keeps a drag from ever firing the
+-- click. There is no right-click menu (SOP §17): with the
+-- modifier set on the panel, a menu would only duplicate the
+-- left click.
 -- The angle is saved account-wide, as before.
 -- The icon is the game's golden key (INV_Misc_Key_04 -- the same art
 -- the .toc names, and the tooltip leads with the addon's short name
@@ -2025,126 +2056,6 @@ local function MinimapAngleFromCursor()
 	return math.deg((math.atan2 or math.atan)(cy - my, cx - mx))
 end
 
---------------------------------------------------------------------------
--- The right-click menu (the tick menu in its first form): the
--- four bag-click modifiers in a small family-coloured list, a
--- tick on the current one -- and, since v0.3.16 (the family
--- rule "no button is one-click", 2026-12-19), the same entries
--- the Titan menu carries: Open IOPEN and Hide minimap button
--- below a divider, so the minimap menu and the Titan menu are
--- the one menu on two surfaces. Picking a modifier sets it
--- through SetModifier (the same door the cycle button and the
--- slash commands use); every pick closes the menu, as does
--- right-clicking the button again or Escape (UISpecialFrames).
--- Hiding the button here can never strand a player: /iopen
--- opens the panel and its tick brings the button back.
---------------------------------------------------------------------------
-local modifierMenu, modifierMenuRows = nil, {}
-
-local function RefreshModifierMenu()
-	if not modifierMenu then return end
-	for key, row in pairs(modifierMenuRows) do
-		if key == DB().modifier then row._check:Show() else row._check:Hide() end
-	end
-end
-
-local function CreateModifierMenu()
-	modifierMenu = CreateFrame("Frame", "IOPENModifierMenu", UIParent, "BackdropTemplate")
-	modifierMenu:SetSize(180, 138)
-	modifierMenu:SetBackdrop({
-		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-		tile = true, tileSize = 32, edgeSize = 32,
-		insets = { left = 8, right = 8, top = 8, bottom = 8 },
-	})
-	-- Family colours: Cavaliers crimson body, gold edge.
-	modifierMenu:SetBackdropColor(0.23, 0.06, 0.05, 0.98)
-	modifierMenu:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
-	modifierMenu:SetFrameStrata("HIGH")
-	modifierMenu:EnableMouse(true)
-	modifierMenu:Hide()
-	tinsert(UISpecialFrames, "IOPENModifierMenu")
-
-	local menuTitle = modifierMenu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	menuTitle:SetPoint("TOPLEFT", 14, -10)
-	menuTitle:SetText("Bag clicks use:")
-	menuTitle:SetTextColor(1, 0.82, 0)
-
-	local order = { "ALT", "CTRL", "SHIFT", "CTRLALT" }
-	for i, key in ipairs(order) do
-		local row = CreateFrame("Button", "IOPENModifierMenuRow" .. i, modifierMenu)
-		row:SetSize(156, 18)
-		row:SetPoint("TOPLEFT", 12, -28 - (i - 1) * 18)
-		local check = row:CreateTexture(nil, "ARTWORK")
-		check:SetSize(14, 14)
-		check:SetPoint("LEFT", 0, 0)
-		check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-		row._check = check
-		local label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		label:SetPoint("LEFT", check, "RIGHT", 4, 0)
-		label:SetText(MODIFIER_LABEL[key])
-		label:SetTextColor(0.92, 0.90, 0.84)
-		row:SetScript("OnClick", function()
-			SetModifier(key)
-			modifierMenu:Hide()
-		end)
-		modifierMenuRows[key] = row
-	end
-
-	-- The divider and the Open action row (v0.3.16): the menu's
-	-- other half, mirroring the Titan menu's entry. Labels sit
-	-- at the radio labels' offset, so the whole list reads as
-	-- one column. The menu carries NO hide entry (v0.3.18, the
-	-- family's menus-carry-no-hide ruling): the panel's "Show
-	-- the minimap button" tick is the only hide.
-	local divider = modifierMenu:CreateTexture(nil, "ARTWORK")
-	divider:SetSize(152, 1)
-	divider:SetPoint("TOPLEFT", 14, -105)
-	divider:SetColorTexture(0.85, 0.65, 0.25, 0.35)
-
-	local function ActionRow(name, text, y, onClick)
-		local row = CreateFrame("Button", name, modifierMenu)
-		row:SetSize(156, 18)
-		row:SetPoint("TOPLEFT", 12, y)
-		local label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		label:SetPoint("LEFT", 18, 0)
-		label:SetText(text)
-		label:SetTextColor(0.92, 0.90, 0.84)
-		row:SetScript("OnClick", onClick)
-		return row
-	end
-	modifierMenu._openRow = ActionRow("IOPENModifierMenuOpen", "Open IOPEN", -112, function()
-		modifierMenu:Hide()
-		ToggleWindow()
-	end)
-	return modifierMenu
-end
-
--- The anchor follows the door used: the minimap button's own
--- right click passes nothing and the menu hangs under the minimap
--- button, as always; a caller with its own frame (the Titan
--- fallback path) passes it and the menu hangs under that frame.
-local function ToggleModifierMenu(anchor)
-	if not modifierMenu then CreateModifierMenu() end
-	if modifierMenu:IsShown() then
-		modifierMenu:Hide()
-	else
-		RefreshModifierMenu()
-		modifierMenu:ClearAllPoints()
-		modifierMenu:SetPoint("TOPLEFT", anchor or minimapButton, "BOTTOMLEFT", -10, 0)
-		modifierMenu:Show()
-	end
-end
-IOPEN.ToggleModifierMenu = ToggleModifierMenu -- the Titan button's fallback menu hangs through here
-
--- Close our own tick menu if it is up: the Titan button's right
--- click calls this before Titan's own menu opens, so the two menus
--- never sit open at once (the v0.3.1 behaviour, kept in the core
--- because the menu frame itself lives here).
-local function HideModifierMenu()
-	if modifierMenu and modifierMenu:IsShown() then modifierMenu:Hide() end
-end
-IOPEN.HideModifierMenu = HideModifierMenu
 
 local function CreateMinimapButton()
 	if minimapButton then return minimapButton end
@@ -2153,11 +2064,11 @@ local function CreateMinimapButton()
 	minimapButton:SetFrameStrata("MEDIUM")
 	minimapButton:SetFrameLevel(8)
 	-- The move handle is the LEFT button's press-and-hold drag
-	-- (the family drag standard, SOP §15); clicks are left
-	-- (window) and right (tick menu), and the drag guard in the
-	-- click keeps a drag from firing it.
+	-- (the family drag standard, SOP §15); the only click is
+	-- left (toggle panel), and the drag guard in the click
+	-- keeps a drag from firing it.
 	minimapButton:RegisterForDrag("LeftButton")
-	minimapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	minimapButton:RegisterForClicks("LeftButtonUp")
 
 	local icon = minimapButton:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(20, 20)
@@ -2178,9 +2089,9 @@ local function CreateMinimapButton()
 	minimapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:SetText("IOPEN " .. HeaderVersion())
-		GameTooltip:AddLine("Left click: At a Glance", 1, 1, 1)
-		GameTooltip:AddLine("Left-drag: move this button", 1, 1, 1)
-		GameTooltip:AddLine("Right click: menu", 1, 1, 1)
+		GameTooltip:AddLine(CountsLine(), 1, 1, 1)
+		GameTooltip:AddLine("Left click: toggle panel", 1, 1, 1)
+		GameTooltip:AddLine("Left click and hold: drag", 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	minimapButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2203,13 +2114,7 @@ local function CreateMinimapButton()
 		-- the guard at the top of the left-click path.
 	end)
 	minimapButton:SetScript("OnClick", function(self, button)
-		if button == "RightButton" then
-			-- The hover tooltip closes as the menu opens, so the
-			-- menu never sits under it (Jason's hint, 2026-12-13).
-			if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-			ToggleModifierMenu()
-			return
-		end
+		if button ~= "LeftButton" then return end
 		-- A left drag that actually moved the button is not a
 		-- click (IRS's dragMoved guard, SOP §15): consume the
 		-- flag and do nothing.
@@ -2217,8 +2122,6 @@ local function CreateMinimapButton()
 			minimapDragMoved = false
 			return
 		end
-		-- Left click: the window. An open tick menu closes first.
-		if modifierMenu and modifierMenu:IsShown() then modifierMenu:Hide() end
 		ToggleWindow()
 	end)
 
@@ -2235,7 +2138,7 @@ end
 -- modifier is held, out of combat.
 --------------------------------------------------------------------------
 -- (MODIFIER_LABEL is declared near the top of the file -- the At a
--- Glance cycle button, the tick menu and the tooltip hint use it too.)
+-- Glance cycle button and the tooltip hint use it too.)
 
 local overlay, overlayTarget = nil, nil
 
@@ -2446,12 +2349,11 @@ events:SetScript("OnEvent", function(self, event)
 		-- without the Titan file loaded would simply skip it.
 		if IOPEN.RegisterTitan then IOPEN.RegisterTitan() end
 		local db = DB()
-		-- What's New pattern (IRS shape): ONE chat line on the first
-		-- login after an update, account-wide, fresh installs silent.
-		if db.seenVersion == nil then
-			db.seenVersion = IOPEN.VERSION
-		elseif db.seenVersion ~= IOPEN.VERSION then
-			Print("updated to " .. IOPEN.VERSION .. " -- " .. IOPEN.WHATSNEW)
+		-- No update line prints to chat (Thaxtin's ruling,
+		-- 2026-12-21: no general chat chatter; the What's New tab
+		-- carries what changed). The seen version still advances
+		-- silently, account-wide.
+		if db.seenVersion ~= IOPEN.VERSION then
 			db.seenVersion = IOPEN.VERSION
 		end
 	elseif event == "PLAYER_ENTERING_WORLD" then
@@ -2486,7 +2388,7 @@ SlashCmdList.IOPEN = function(msg)
 		Print(IOPEN.FULLNAME .. " (IOPEN) " .. HeaderVersion())
 		Print("/iopen -- show or hide the window (it opens on At a Glance).")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
-		Print("Minimap button: left-click it for the window, right-click it for its menu (bag-click modifier, open, hide), left-drag it to move it; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab.")
+		Print("Minimap button: left-click it for the window and left-drag it to move it; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab. Change the bag-click modifier with the cycle button at the top of At a Glance or /iopen alt, ctrl, shift or ctrlalt.")
 		Print("Hover an item in your bags to see its numbers on its tooltip. In the At a Glance tab, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
 	else
 		Print("Unknown option. /iopen help lists the options.")
