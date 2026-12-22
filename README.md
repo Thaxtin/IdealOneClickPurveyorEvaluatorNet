@@ -2,7 +2,7 @@
 
 **Status:** 1.0.1 — current version, for WoW Forever 1.60.1. Live on [CurseForge](https://www.curseforge.com/wow/addons/ideal-one-click-purveyor-evaluator-net) · [Wago](https://addons.wago.io/addons/ideal-one-click-purveyor-evaluator-net) · [WoWInterface](https://www.wowinterface.com/downloads/info27405-IdealOne-ClickPurveyorEvaluatorampNet.html).
 
-Every disenchant, lockbox and scroll in your bags, priced in one click.
+Stop vendoring gold.
 
 Lightweight, designed specifically for WoW Forever — not a port — and working out of the box on sensible defaults. If you want it, one choice is yours: the modifier key your bag clicks use.
 
@@ -36,7 +36,7 @@ More from Thaxtin: https://www.curseforge.com/members/IdealThaxtin
 - **Ideal Reminder System (IRS)** — Buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.
 - **Ideal Dungeon Level Explorer (IDLE)** — dungeon timing at a glance: the level you can pick up ALL of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).
 - **Ideal Monster Observation Bank (IMOB)** — Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips.
-- **Ideal Gold Overview, Live Display (IGOLD)** — Your gold, day by day: today's net, yesterday, this week and this month, every character's balance and the all-characters total.
+- **Ideal Gold Overview, Live Display (IGOLD)** — Goblin-grade accounting. Today's net, yesterday, this week and this month, every character's balance and the all-characters total.
 
 ## Bug Report Template
 
