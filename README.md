@@ -1,44 +1,50 @@
-# Ideal One-Click Purveyor, Evaluator & Net
+# Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
-**Status:** 1.0.1 — current version, for WoW Forever 1.60.1. Live on [CurseForge](https://www.curseforge.com/wow/addons/ideal-one-click-purveyor-evaluator-net) · [Wago](https://addons.wago.io/addons/ideal-one-click-purveyor-evaluator-net) · [WoWInterface](https://www.wowinterface.com/downloads/info27405-IdealOne-ClickPurveyorEvaluatorampNet.html).
+Bag tooltips and one At a Glance list for the disenchant items, lockboxes and Comprehension scrolls in your bags — each with its price, labelled with the add-on it came from — and a modifier-click in your bags that processes each in one click, for WoW Forever.
 
-Stop vendoring gold.
+## Installation
 
-Lightweight, designed specifically for WoW Forever — not a port — and working out of the box on sensible defaults. If you want it, one choice is yours: the modifier key your bag clicks use.
+1. Download the zip and extract it so the files sit in a folder named `IdealOneClickPurveyorEvaluatorNet` inside your WoW Forever addons folder: `World of Warcraft\_forever_\Interface\AddOns\IdealOneClickPurveyorEvaluatorNet`
+2. The folder must contain `IdealOneClickPurveyorEvaluatorNet.toc`, `Data.lua`, `IOPEN.lua` and `IOPEN_Titan.lua` directly inside it (not inside another folder). If you are updating from an older build, delete the old `IOPEN` folder from your AddOns folder — the addon lives under its full name now, and your settings carry across on their own.
+3. Restart the game or reload your UI, and enable **Ideal One-Click Purveyor, Evaluator & Net** on the addons screen.
 
-## Description
+## Features
 
-### What it does
+- **The numbers are on your bag tooltips.** Hover an item in your bags: a disenchantable shows what it should yield and what that is worth, set against its own auction price with the better figure lit gold; a lockbox shows its unopened price and the lockpicking skill it needs; a scroll shows its price and its Comprehension tier. Nothing is added to tooltips outside your bags.
+- **One honest basis:** every price comes from ONE price add-on — Auctionator's average, AuctionMaster's median, Auctioneer's market value, or TradeSkillMaster's realm value — tried in that order, never a single last-seen price that one odd listing can bend, and never blended across add-ons. Every price is labelled with the add-on it came from, and every disenchant value is priced by one add-on alone — the same one that priced the item, whenever the item has an add-on price. With no price add-on, or no data, the vendor price is used, labelled as such, so the addon still works.
+- **Expected disenchant value** from verified yield tables — including Forever's own rule that uncommon weapons at item level 21–30 yield Greater Magic Essence. Where no verified yield data exists (for example, new Forever rares), no value is shown rather than a guessed one.
+- **Lockboxes show only what is knowable:** the unopened box's price and the lockpicking skill it needs. There is no honest way to price a sealed box's contents, so the addon never pretends to.
+- **One window, three tabs** — At a Glance (the same items and numbers as a list), What's New, and About. The window opens on At a Glance. In the list, click a row, then click the item in your bags — two clicks; the list is for looking, the bags are for doing.
+- **One click in your bags:** hold Alt and click an item in your normal bags to disenchant it, pick its lock (or use a skeleton key / Scroll of Khadgar's Unlocking from your bags), or comprehend its scroll — one click, one item. Nothing loops and nothing fires on its own. The modifier is changeable (see below).
+- **Minimap button:** a golden key on the minimap edge — left click opens the window, left click and hold drags it around the edge, and right click opens a small menu to choose the bag-click modifier. Rather not have it? Untick "Show the minimap button" at the top of the At a Glance tab; `/iopen` opens the window either way.
+- **Safety built in:** clicks are checked against the bag slot at the moment you click, so a moved item is never processed by mistake; enchanter-crafted wands are never offered; nothing arms in combat.
+- Works for Horde and Alliance. Auctionator, AuctionMaster, Auctioneer, TradeSkillMaster and Titan Panel are all optional — the addon works fully with none of them installed, on vendor prices.
 
-Every profession item that lands in your bags asks the same question: disenchant it, open it, sell it — or send it to someone who can use it? IOPEN answers on the item's own tooltip and in one list, with every price labelled by the add-on it came from. You stop guessing, stop vendoring gold, and stop disenchanting things that were worth more sold.
+## Usage
 
-### Features
+- `/iopen` — show or hide the window (it opens on the At a Glance tab).
+- `/iopen alt` / `/iopen ctrl` / `/iopen shift` / `/iopen ctrlalt` — choose the modifier for clicking items in your bags (default: Alt).
+- `/iopen help` — list the options in game.
 
-- **Labelled prices on every bag tooltip.** A disenchantable shows what it should yield and what that is worth, set against its own price, the better figure lit gold. A lockbox shows its unopened price and the lockpicking skill it needs. A Comprehension scroll shows its price and its tier.
-- **Values for everyone.** You do not need to be an enchanter to see the numbers — they show on every character, on any item that isn't soulbound, so a find can be judged by whoever picked it up. Only the click belongs to the character who can do the deed.
-- **One honest basis.** Every figure comes from ONE price add-on — Auctionator's average, AuctionMaster's median, Auctioneer's market value, or TradeSkillMaster's realm value, tried in that order — never blended, never a single last-seen price one odd listing can bend, and always labelled with its source. With no price data for an item, its vendor price is used and labelled "Vendor".
-- **Expected disenchant values from verified yield tables** — including Forever's own rule that uncommon weapons at item level 21–30 yield Greater Magic Essence. Where no verified yield data exists, no value is shown rather than a guessed one.
-- **Lockboxes priced as what they are:** the unopened box and the skill to open it. A sealed box's contents can't be priced honestly, so the addon never pretends to.
-- **One click in your bags.** Hold your chosen modifier and click to disenchant, pick a lock — or open a box with a skeleton key or a Scroll of Khadgar's Unlocking from your bags — or comprehend a scroll. Clicks are checked against the bag slot at the moment you click, enchanter-crafted wands are never offered, and nothing arms in combat.
+The same modifier choice lives in three more places: the cycle button at the top of the At a Glance tab, and the right-click menus on the minimap and Titan buttons. The "Show the minimap button" tick sits beside the cycle button.
 
-### How it works
+Hover any item in your bags to see its numbers on its tooltip; hover a row in At a Glance to see the same numbers with where they come from.
 
-Hover an item in your bags to read its numbers. The At a Glance window (`/iopen`, the golden-key minimap button, or the Titan Panel button) lists the same items and numbers for every character: click a row there, then click the item in your bags — two clicks; the list is for looking, the bags are for doing. Rows for items your character can't process are there to inform, and don't click. Your modifier is Alt by default; change it with `/iopen alt`, `/iopen ctrl`, `/iopen shift` or `/iopen ctrlalt`, or with the cycle control at the top of the At a Glance tab. `/iopen help` lists the options in game. Auctionator, AuctionMaster, Auctioneer, TradeSkillMaster and Titan Panel are all optional — the addon works with none of them installed. Works for Horde and Alliance.
+## Known limitations
 
-Prices are only as fresh as your price add-on's data — your last scan or its desktop feed; with no price add-on at all, disenchant values are not shown (they need material prices) and item prices fall back to vendor. Deciphering a Comprehension scroll turns it into a random scroll of its tier, so scrolls are compared on the undecoded scroll's price — there is no honest per-scroll "after" price. And values are shown only where verified yield data exists: Forever's newest items may show no disenchant value until their yields are verified — that blank is deliberate, not a bug.
+- Prices are only as fresh as your price add-on's data — your last Auctionator or AuctionMaster scan, Auctioneer's statistics, or TradeSkillMaster's desktop-app feed. With no price add-on at all, disenchant values are not shown (they need material prices) and item prices fall back to vendor.
+- Deciphering a Comprehension scroll turns it into a random scroll of its tier, so scrolls are compared on the undecoded scroll's price — there is no per-scroll "after" price to show honestly.
+- The addon has been checked against the addons and documentation it is modelled on, and its clicks record-proven in the Add-on Testing Lab's probes; class steps Jason cannot run himself (a rogue's Pick Lock, a mage's Comprehend Scroll) ride on Carol's hands-on runs before anything is published.
 
-Install from CurseForge, Wago or WoWInterface, picking the **Forever** version — or manually: extract the zip so the `IdealOneClickPurveyorEvaluatorNet` folder sits in `World of Warcraft\_forever_\Interface\AddOns\`, with `IdealOneClickPurveyorEvaluatorNet.toc`, `Data.lua`, `IOPEN.lua` and `IOPEN_Titan.lua` directly inside it. Restart the game or reload your UI, and enable **Ideal One-Click Purveyor, Evaluator & Net** on the addons screen.
+## Changes
 
-## The Ideal Family
+See the changelog (CHANGELOG.md in this folder / the release notes) — changes are listed there, not repeated here.
 
-More from Thaxtin: https://www.curseforge.com/members/IdealThaxtin
+## Credits
 
-- **Ideal Reminder System (IRS)** — Buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type.
-- **Ideal Dungeon Level Explorer (IDLE)** — dungeon timing at a glance: the level you can pick up ALL of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye).
-- **Ideal Monster Observation Bank (IMOB)** — Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips.
-- **Ideal Gold Overview, Live Display (IGOLD)** — Goblin-grade accounting. Today's net, yesterday, this week and this month, every character's balance and the all-characters total.
+By Thaxtin, part of the Ideal addon family. Design and data checked against the shipped code of Molinari, Disenchantry, Disenchant Helper, Breakables and ShatterBar, and the Warcraft Wiki's SecureActionButtonTemplate documentation.
 
-## Bug Report Template
+Bug reports and comments go to this addon's CurseForge page.
 
 Reporting a problem? Copy this and fill it in — and post it in CurseForge Comments:
 Version:

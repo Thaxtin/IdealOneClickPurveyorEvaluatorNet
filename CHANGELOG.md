@@ -1,8 +1,14 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 1.1.0
+
+- Right-click modifier menus restored on both the minimap and Titan buttons (Thaxtin's ruling, 2026-12-22: the 1.0.1 removal was never approved).
+- About page addresses wrap fully visible; one-liner under the About title; .toc Notes carries the hook.
+- Menus wear the family black dropdown; tooltips identical on both buttons.
+
 ## 1.0.1
 
-- Quieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.
+- Quieter: no general chat prints; button tooltips show bag counts; About carries copyable CurseForge addresses.
 
 ## 1.0.0
 

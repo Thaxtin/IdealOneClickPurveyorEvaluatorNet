@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Ideal One-Click Purveyor, Evaluator & Net
-## Notes: Every disenchant, lockbox and scroll in your bags, priced in one click.
+## Notes: Stop vendoring gold.
 ## Author: Thaxtin
-## Version: 1.0.1
+## Version: 1.1.0
 ## X-Curse-Project-ID: 1888142
 ## X-Wago-ID: YK9OzwNL
 ## X-WoWI-ID: 27405
