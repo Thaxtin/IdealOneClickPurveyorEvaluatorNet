@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.0.1"
+IOPEN.VERSION = "1.1.0"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 
 local SPELL_DISENCHANT = 13262
@@ -129,6 +129,7 @@ end
 -- alike, so no stale route survives a modifier switch or an upgrade.
 --------------------------------------------------------------------------
 local MODIFIER_LABEL = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift", CTRLALT = "Ctrl+Alt" }
+IOPEN.MODIFIER_LABEL = MODIFIER_LABEL -- the Titan file's menu radios read the same labels
 local MODIFIER_TYPE_ATTRIBUTE = { ALT = "alt-type1", CTRL = "ctrl-type1", SHIFT = "shift-type1", CTRLALT = "alt-ctrl-type1" }
 
 --------------------------------------------------------------------------
@@ -1320,27 +1321,44 @@ local function BuildAbout(page)
 	-- links). Any edit is reverted, so the address on the page
 	-- can never be changed.
 	local function Copyable(address, gap)
+		-- Multi-line (1.1.0, Carol's catch on 1.0.1): a
+		-- single-line EditBox scrolls sideways instead of
+		-- wrapping, so the 71-character CurseForge address
+		-- showed only its tail. Multi-line wraps the whole
+		-- address at the family font size; the height allows
+		-- two lines for a long address, one for a short one,
+		-- and the cursor is homed so the start shows first.
+		local lines = math.max(1, math.ceil(#address / 60))
+		local height = lines * 16
 		local box = CreateFrame("EditBox", nil, child)
 		box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -offset)
-		box:SetSize(INFO_TEXT_W - 28, 16)
+		box:SetSize(INFO_TEXT_W - 28, height)
+		box:SetMultiLine(true)
 		box:SetFontObject("GameFontNormal")
 		box:SetJustifyH("LEFT")
 		box:SetTextColor(1, 0.87, 0.60)
 		box:SetAutoFocus(false)
 		box:EnableMouse(true)
 		box:SetText(address)
+		box:SetCursorPosition(0)
 		box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
 		box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 		box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 		box:SetScript("OnTextChanged", function(self)
-			if self:GetText() ~= address then self:SetText(address) end
+			if self:GetText() ~= address then
+				self:SetText(address)
+				self:SetCursorPosition(0)
+			end
 		end)
 		blocks[#blocks + 1] = box
 		plain[#plain + 1] = address
-		offset = offset + 16 + (gap or 14)
+		offset = offset + height + (gap or 14)
 		return box
 	end
-	Block(IOPEN.FULLNAME .. " " .. version, "GameFontNormalLarge", 1, 0.82, 0, 16)
+	Block(IOPEN.FULLNAME .. " " .. version, "GameFontNormalLarge", 1, 0.82, 0, 10)
+	-- The one-liner sits directly under the title in About
+	-- itself (family rule, 2026-12-22), never in the banner.
+	Block("Stop vendoring gold.", "GameFontNormal", 1, 0.82, 0)
 	Block("Thaxtin, author of the Ideal addons", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("Open with /iopen, the golden-key minimap button, or the Titan Panel button.", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("For full instructions, questions, or to report a problem, see this addon's page on CurseForge:", "GameFontNormal", 0.92, 0.90, 0.84)
@@ -1367,17 +1385,25 @@ local headers = {}
 local glancePage = nil
 
 -- One door for changing the bag-click modifier: the At a Glance
--- cycle button and the /iopen slash commands both come through
--- here, so the saved value and the cycle button's face can never
--- drift apart. No chat confirmation prints (Thaxtin's ruling,
--- 2026-12-21: no general chat chatter; the panel shows the
--- current modifier).
+-- cycle button, both buttons' right-click menus and the /iopen
+-- slash commands all come through here, so the saved value and
+-- the cycle button's face can never drift apart. No chat
+-- confirmation prints (Thaxtin's ruling, 2026-12-21: no general
+-- chat chatter; the panel shows the current modifier).
 local function SetModifier(key)
 	DB().modifier = key
 	if window and window._modButton then
 		window._modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[key])
 	end
 end
+IOPEN.SetModifier = SetModifier -- the Titan file's menu radios select through here
+
+-- The current bag-click modifier, read-only: the Titan file's
+-- menu generator ticks its radios against this.
+local function CurrentModifier()
+	return DB().modifier
+end
+IOPEN.CurrentModifier = CurrentModifier
 local ApplyMinimapVisibility -- forward declaration (minimap section below)
 
 local function GetRow(index)
@@ -1446,13 +1472,13 @@ local function CountsLine()
 	local found = ScanBags()
 	local de, lockboxes, scrolls = #found.disenchant, #found.lockboxes, #found.scrolls
 	if de + lockboxes + scrolls == 0 then
-		return "Nothing in your bags for IOPEN right now"
+		return "|cffebe6d6Nothing in your bags for IOPEN right now|r"
 	end
 	local parts = {}
 	if de > 0 then parts[#parts + 1] = "Disenchant: " .. de end
 	if lockboxes > 0 then parts[#parts + 1] = "Lockboxes: " .. lockboxes end
 	if scrolls > 0 then parts[#parts + 1] = "Scrolls: " .. scrolls end
-	return table.concat(parts, " \194\183 ")
+	return "|cffebe6d6" .. table.concat(parts, " \194\183 ") .. "|r"
 end
 IOPEN.CountsLine = CountsLine
 
@@ -1947,7 +1973,7 @@ local function CreateWindow()
 	-- versions at most, the version in landmark gold over body
 	-- cream. Pre-publish build history never appears here; it
 	-- lives in CHANGELOG.md.
-	newsPage._text:SetText("|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
+	newsPage._text:SetText("|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
 	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
@@ -2005,14 +2031,15 @@ IOPEN.ToggleWindow = ToggleWindow -- the Titan button's left click opens the win
 
 --------------------------------------------------------------------------
 -- Minimap button (v0.1.1; the IRS/IDLE family pattern, hand-rolled,
--- no libraries). Two jobs: LEFT click toggles the panel;
+-- no libraries). Three jobs: LEFT click toggles the panel;
 -- LEFT-press-and-hold-drag is the move handle (v0.3.19, the
 -- family drag standard, SOP §15) -- the button is registered
 -- for drag on the left button, and the drag guard in the click
 -- (IRS's dragMoved shape) keeps a drag from ever firing the
--- click. There is no right-click menu (SOP §17): with the
--- modifier set on the panel, a menu would only duplicate the
--- left click.
+-- click; RIGHT click opens the modifier menu (restored
+-- 2026-12-22 on Thaxtin's ruling: its removal in the 1.0.1
+-- conformance pass was never approved -- he likes switching
+-- the modifier from the button without opening the panel).
 -- The angle is saved account-wide, as before.
 -- The icon is the game's golden key (INV_Misc_Key_04 -- the same art
 -- the .toc names, and the tooltip leads with the addon's short name
@@ -2057,6 +2084,65 @@ local function MinimapAngleFromCursor()
 end
 
 
+--------------------------------------------------------------------------
+-- The right-click menu (restored 1.1.0; the pre-1.0.1 tick menu
+-- brought back on Thaxtin's ruling, 2026-12-22): the four
+-- bag-click modifiers in a small family-coloured list, a tick
+-- on the current one -- the same own entries the Titan menu
+-- carries, so
+-- the two buttons are one menu on two surfaces (Titan appends
+-- its own standard block on its side). Picking a modifier sets
+-- it through SetModifier, the one door; every pick closes the
+-- menu, as does right-clicking the button again or Escape
+-- (UISpecialFrames). No hide entry: the panel's "Show the
+-- minimap button" tick is the only hide.
+--------------------------------------------------------------------------
+local modifierMenu
+
+-- The family menu construction (IMOB's shipped shape, IDLE and
+-- IGOLD adopted it; black menus, crimson panels -- Jason,
+-- 2026-12-24): a lazily built UIDropDownMenuTemplate frame,
+-- entries added inside UIDropDownMenu_Initialize, which the
+-- client re-runs on every open, so the tick always reads the
+-- saved modifier. Blizzard's own dropdown frame carries the
+-- black background and click-away dismissal; a hand-drawn menu
+-- matched neither (Thaxtin live catches, 2026-12-24).
+local function AddModifierEntries()
+	local info = UIDropDownMenu_CreateInfo()
+	info.text = "Bag clicks use:"
+	info.isTitle = true
+	info.notCheckable = true
+	UIDropDownMenu_AddButton(info)
+	for _, key in ipairs({ "ALT", "CTRL", "SHIFT", "CTRLALT" }) do
+		info = UIDropDownMenu_CreateInfo()
+		info.text = MODIFIER_LABEL[key]
+		info.checked = (DB().modifier == key)
+		info.func = function() SetModifier(key) end
+		UIDropDownMenu_AddButton(info)
+	end
+end
+
+-- The anchor follows the door used: the minimap button's own
+-- right click passes nothing and the menu hangs at the minimap
+-- button; a caller with its own frame (the Titan fallback
+-- path) passes it and the menu hangs at that frame.
+local function ToggleModifierMenu(anchor)
+	if not modifierMenu then
+		modifierMenu = CreateFrame("Frame", "IOPENModifierMenu", UIParent, "UIDropDownMenuTemplate")
+		UIDropDownMenu_Initialize(modifierMenu, AddModifierEntries)
+	end
+	ToggleDropDownMenu(1, nil, modifierMenu, anchor or minimapButton, 0, 0)
+end
+IOPEN.ToggleModifierMenu = ToggleModifierMenu -- the Titan button's fallback menu hangs through here
+
+-- Close our own menu if it is up: the Titan button's right
+-- click calls this before Titan's own menu opens, so the two
+-- menus never sit open at once.
+local function HideModifierMenu()
+	if CloseDropDownMenus then CloseDropDownMenus() end
+end
+IOPEN.HideModifierMenu = HideModifierMenu
+
 local function CreateMinimapButton()
 	if minimapButton then return minimapButton end
 	minimapButton = CreateFrame("Button", "IOPENMinimapButton", Minimap)
@@ -2064,11 +2150,11 @@ local function CreateMinimapButton()
 	minimapButton:SetFrameStrata("MEDIUM")
 	minimapButton:SetFrameLevel(8)
 	-- The move handle is the LEFT button's press-and-hold drag
-	-- (the family drag standard, SOP §15); the only click is
-	-- left (toggle panel), and the drag guard in the click
-	-- keeps a drag from firing it.
+	-- (the family drag standard, SOP §15); clicks are left
+	-- (toggle panel) and right (modifier menu), and the drag
+	-- guard in the click keeps a drag from firing the toggle.
 	minimapButton:RegisterForDrag("LeftButton")
-	minimapButton:RegisterForClicks("LeftButtonUp")
+	minimapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 	local icon = minimapButton:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(20, 20)
@@ -2088,10 +2174,11 @@ local function CreateMinimapButton()
 
 	minimapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		GameTooltip:SetText("IOPEN " .. HeaderVersion())
-		GameTooltip:AddLine(CountsLine(), 1, 1, 1)
-		GameTooltip:AddLine("Left click: toggle panel", 1, 1, 1)
-		GameTooltip:AddLine("Left click and hold: drag", 1, 1, 1)
+		GameTooltip:SetText("|cffffd200IOPEN " .. HeaderVersion() .. "|r")
+		GameTooltip:AddLine(CountsLine())
+		GameTooltip:AddLine("|cffb3b3b3Left click: toggle panel|r")
+		GameTooltip:AddLine("|cffb3b3b3Left click and hold: drag|r")
+		GameTooltip:AddLine("|cffb3b3b3Right click: Options|r")
 		GameTooltip:Show()
 	end)
 	minimapButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2114,6 +2201,13 @@ local function CreateMinimapButton()
 		-- the guard at the top of the left-click path.
 	end)
 	minimapButton:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			-- The hover tooltip closes as the menu opens, so
+			-- the menu never sits under it.
+			if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+			ToggleModifierMenu()
+			return
+		end
 		if button ~= "LeftButton" then return end
 		-- A left drag that actually moved the button is not a
 		-- click (IRS's dragMoved guard, SOP §15): consume the
@@ -2122,6 +2216,8 @@ local function CreateMinimapButton()
 			minimapDragMoved = false
 			return
 		end
+		-- Left click: the window. An open tick menu closes first.
+		if modifierMenu and modifierMenu:IsShown() then modifierMenu:Hide() end
 		ToggleWindow()
 	end)
 
@@ -2388,7 +2484,7 @@ SlashCmdList.IOPEN = function(msg)
 		Print(IOPEN.FULLNAME .. " (IOPEN) " .. HeaderVersion())
 		Print("/iopen -- show or hide the window (it opens on At a Glance).")
 		Print("/iopen alt, ctrl, shift or ctrlalt -- choose the modifier for clicking items in your bags (now: " .. MODIFIER_LABEL[db.modifier] .. ").")
-		Print("Minimap button: left-click it for the window and left-drag it to move it; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab. Change the bag-click modifier with the cycle button at the top of At a Glance or /iopen alt, ctrl, shift or ctrlalt.")
+		Print("Minimap button: left-click it for the window, left-drag it to move it, right-click it for the modifier menu; a hidden button comes back with 'Show the minimap button' at the top of the At a Glance tab. Change the bag-click modifier from either button's right-click menu, the cycle button at the top of At a Glance, or /iopen alt, ctrl, shift or ctrlalt.")
 		Print("Hover an item in your bags to see its numbers on its tooltip. In the At a Glance tab, click a row, then click the item in your bags. In your bags, hold your chosen modifier and click an item once to do it in one click.")
 	else
 		Print("Unknown option. /iopen help lists the options.")
