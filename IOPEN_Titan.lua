@@ -298,6 +298,7 @@ local function RegisterTitan()
 		-- plugin under the "Ideal" heading EnsureIdealCategory adds.
 		category = "Ideal",
 		label = "IOPEN",
+		text = "0 \194\183 Alt",
 		icon = IOPEN.MINIMAP_ICON,
 		OnClick = function(frame, button) OnTitanClick(frame, button) end,
 		OnTooltipShow = function(tooltip) BuildTitanTooltip(tooltip) end,
@@ -307,3 +308,13 @@ local function RegisterTitan()
 	return titanObject
 end
 IOPEN.RegisterTitan = RegisterTitan
+
+-- Titan readout: count waiting + current modifier, e.g.
+-- "7 \194\183 Alt" after the IOPEN label (Thaxtin 2026-12-26).
+local function RefreshTitanText()
+	if not titanObject then return end
+	local count = IOPEN.BagCount and IOPEN.BagCount() or 0
+	local label = IOPEN.MODIFIER_LABEL[IOPEN.CurrentModifier()] or "Alt"
+	titanObject.text = count .. " \194\183 " .. label
+end
+IOPEN.RefreshTitanText = RefreshTitanText
