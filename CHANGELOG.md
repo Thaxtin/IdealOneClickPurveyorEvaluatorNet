@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 1.2.0
+
+- Titan readout shows bag count + current modifier (IOPEN: 7 · Alt), live on bag changes.
+- Gold-box About link fields; ITCH and IDATA join the About family list; minimap hover highlight (SOP §22).
+
 ## 1.1.0
 
 - Right-click modifier menus restored on both the minimap and Titan buttons (Thaxtin's ruling, 2026-12-22: the 1.0.1 removal was never approved).

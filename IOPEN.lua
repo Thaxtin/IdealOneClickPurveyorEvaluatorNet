@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.1.0"
+IOPEN.VERSION = "1.2.0"
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 
 local SPELL_DISENCHANT = 13262
@@ -1330,7 +1330,16 @@ local function BuildAbout(page)
 		-- and the cursor is homed so the start shows first.
 		local lines = math.max(1, math.ceil(#address / 60))
 		local height = lines * 16
-		local box = CreateFrame("EditBox", nil, child)
+		local box = CreateFrame("EditBox", nil, child, "BackdropTemplate")
+		-- Gold-box field (family standard, Thaxtin 2026-12-26):
+		-- gold border, dark face, click selects for copy.
+		if box.SetBackdrop then
+			box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
+				edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
+				insets = { left = 4, right = 4, top = 2, bottom = 2 } })
+			box:SetBackdropColor(0.05, 0.04, 0.03, 0.9)
+			box:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
+		end
 		box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -offset)
 		box:SetSize(INFO_TEXT_W - 28, height)
 		box:SetMultiLine(true)
@@ -1369,7 +1378,10 @@ local function BuildAbout(page)
 	Block("|cffffd200" .. "Ideal Reminder System (IRS)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Buff, weapon-enchant and item reminders for WoW Forever. Auto class presets, party Soulstone tracking, and click-to-add custom reminders — no IDs to type." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up ALL of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Monster Observation Bank (IMOB)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Talent Comparison Helper (ITCH)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Shows you, in plain English, exactly what a talent or Legacy build does — every effect, with real numbers — and compares two builds side by side so you can see what you would gain and what you would lose." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Gold Overview, Live Display (IGOLD)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Your gold, day by day: today's net, yesterday, this week and this month, every character's balance and the all-characters total." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Detailed Analysis & Threat Analyzer (IDATA)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Damage, threat and loot-roll meters, with threat on every nameplate." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Echoed Chat History, On Return (IECHO)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Restores your chat history in the chat window after a reload or relog — in colour, with a gold divider marking where restored lines end and live chat begins." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
 	page._blocks = blocks
 	page._plainText = table.concat(plain, "\n\n")
@@ -1395,6 +1407,7 @@ local function SetModifier(key)
 	if window and window._modButton then
 		window._modButton:SetText("Bag clicks: " .. MODIFIER_LABEL[key])
 	end
+	if IOPEN.RefreshTitanText then IOPEN.RefreshTitanText() end
 end
 IOPEN.SetModifier = SetModifier -- the Titan file's menu radios select through here
 
@@ -1481,6 +1494,14 @@ local function CountsLine()
 	return "|cffebe6d6" .. table.concat(parts, " \194\183 ") .. "|r"
 end
 IOPEN.CountsLine = CountsLine
+
+-- Total waiting in bags, for the Titan readout (Thaxtin
+-- 2026-12-26: the button shows count + current modifier).
+local function BagCount()
+	local found = ScanBags()
+	return #found.disenchant + #found.lockboxes + #found.scrolls
+end
+IOPEN.BagCount = BagCount
 
 local function RefreshWindow()
 	if not window then return end
@@ -1973,7 +1994,7 @@ local function CreateWindow()
 	-- versions at most, the version in landmark gold over body
 	-- cream. Pre-publish build history never appears here; it
 	-- lives in CHANGELOG.md.
-	newsPage._text:SetText("|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
+	newsPage._text:SetText("|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
 	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
@@ -2171,6 +2192,13 @@ local function CreateMinimapButton()
 	-- button's centre, around the icon.
 	border:SetPoint("TOPLEFT", minimapButton, "TOPLEFT", 0, 0)
 	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+
+	-- Hover highlight (SOP §22 geometry, 2026-12-26).
+	local highlight = minimapButton:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetSize(32, 32)
+	highlight:SetPoint("CENTER", minimapButton, "CENTER", 0, 0)
+	highlight:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+	highlight:SetBlendMode("ADD")
 
 	minimapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -2463,6 +2491,7 @@ events:SetScript("OnEvent", function(self, event)
 		RefreshSkills()
 		if window and window:IsShown() then RefreshWindow() end
 	elseif event == "BAG_UPDATE_DELAYED" then
+		if IOPEN.RefreshTitanText then IOPEN.RefreshTitanText() end
 		if window and window:IsShown() then RefreshWindow() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if pendingRefresh and window and window:IsShown() then RefreshWindow() end
