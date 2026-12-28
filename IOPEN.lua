@@ -37,7 +37,12 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.2.0"
+IOPEN.VERSION = "1.3.0"
+-- Test-build tell (SOP §27, copied IRS IsTestBuild shape):
+-- publish identity (no -T, no T prefix) goes dark.
+function IOPEN.IsTestBuild()
+	return (type(IOPEN.VERSION) == "string" and IOPEN.VERSION:sub(-2) == "-T")
+end
 IOPEN.FULLNAME = "Ideal One-Click Purveyor, Evaluator & Net"
 
 local SPELL_DISENCHANT = 13262
@@ -138,6 +143,7 @@ local MODIFIER_TYPE_ATTRIBUTE = { ALT = "alt-type1", CTRL = "ctrl-type1", SHIFT 
 -- use and falls back to the classic globals).
 --------------------------------------------------------------------------
 local function BagItemLink(bag, slot)
+	if type(bag) ~= "number" or type(slot) ~= "number" then return nil end
 	if C_Container and C_Container.GetContainerItemLink then
 		return C_Container.GetContainerItemLink(bag, slot)
 	end
@@ -777,7 +783,7 @@ local function RowTooltip(self)
 	GameTooltip:SetBagItem(bag, slot)
 	if action then
 		if action.section == "disenchant" then
-			local price, source = ComparisonPrice(itemID, BagItemLink(bag, slot))
+			local price, source = ComparisonPrice(itemID, itemLink or (bag and BagItemLink(bag, slot)))
 			if price then
 				GameTooltip:AddLine(((source == "vendor") and "Vendor price (no auction data): " or (SOURCE_LABEL[source] .. ": ")) .. Money(price), 1, 0.82, 0)
 			end
@@ -796,7 +802,7 @@ local function RowTooltip(self)
 				GameTooltip:AddLine("Click, then click the item in your bags.", 0.6, 0.6, 0.6)
 			end
 		elseif action.section == "lockboxes" then
-			local price, source = ComparisonPrice(itemID, BagItemLink(bag, slot))
+			local price, source = ComparisonPrice(itemID, itemLink or (bag and BagItemLink(bag, slot)))
 			if price then
 				GameTooltip:AddLine(((source == "vendor") and "Vendor price (no auction data): " or (SOURCE_LABEL[source] .. " (unopened): ")) .. Money(price), 1, 0.82, 0)
 			end
@@ -896,8 +902,20 @@ local function FormatPlain(value)
 	return string.format("%g", value)
 end
 
-local function AppendBagTooltip(tooltip, bag, slot, itemID)
-	local entry = ClassifyEntry(bag, slot, itemID)
+local function AppendBagTooltip(tooltip, bag, slot, itemID, itemLink, valuesOnly)
+	local entry
+	if valuesOnly then
+		-- Outside bags (crafting, vendor, auction, mail, bank,
+		-- loot, quest): the figures are the decision, whoever
+		-- holds the item; no action exists to hint at.
+		local tier = IOPEN.Comprehensible[itemID]
+		local required = IOPEN.Openable[itemID]
+		if tier then entry = { section = "scrolls", display = { section = "scrolls", tier = tier } }
+		elseif required then entry = { section = "lockboxes", display = { section = "lockboxes", required = required } }
+		elseif DisenchantEligible(itemID) then entry = { section = "disenchant", display = { section = "disenchant" } } end
+	else
+		entry = ClassifyEntry(bag, slot, itemID)
+	end
 	if not entry then return end
 	-- v0.3.4: the block prints for an informational entry too;
 	-- only the hint at the bottom is gated on a real action.
@@ -1010,7 +1028,7 @@ local function AppendBagTooltip(tooltip, bag, slot, itemID)
 	-- shape). ACTIONABLE items only (v0.3.4): an informational
 	-- block ends with its figures -- a hint for a deed this
 	-- character cannot do would be a promise the click can't keep.
-	if action then
+	if action and not valuesOnly then
 		local verb
 		if action.section == "disenchant" then
 			verb = "disenchant"
@@ -1054,6 +1072,68 @@ if hooksecurefunc then
 	-- renders fresh (DisenchantHelper's OnTooltipCleared clear).
 	if GameTooltip.HookScript then
 		pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", function(t) tooltipMarks[t] = nil end)
+	end
+end
+
+-- Every item tooltip (1.3.0, Thaxtin 2026-12-27): crafting
+-- results, vendor, auction, mail, bank, loot and quest items
+-- carry the same figures, values only. Construction copied
+-- from IGUI Core.lua InstallTooltipHook (TooltipDataProcessor
+-- post-call, quest setters alongside); the shared mark keeps
+-- bag tooltips to the one full block whichever hook fires first.
+local function AppendAnyTooltip(tooltip)
+	if tooltipMarks[tooltip] then return end
+	if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+	if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+	local owner = tooltip.GetOwner and tooltip:GetOwner()
+	if owner and owner._iopenRow then return end
+	if not tooltip.GetItem then return end
+	local _, link = tooltip:GetItem()
+	local itemID = ItemIDFromLink(link)
+	if not itemID then return end
+	-- A bag button owner means the full bag block (with hint),
+	-- even when this hook beats SetBagItem to the render.
+	local bag, slot
+	if owner and owner.GetBagID and owner.GetID then
+		local okB, b = pcall(owner.GetBagID, owner)
+		local okS, sl = pcall(owner.GetID, owner)
+		if okB and okS and type(b) == "number" and type(sl) == "number"
+			and b >= 0 and b <= (NUM_BAG_SLOTS or 4)
+			and ItemIDFromLink(BagItemLink(b, sl)) == itemID then
+			bag, slot = b, sl
+		end
+	end
+	tooltipMarks[tooltip] = true
+	if bag then
+		AppendBagTooltip(tooltip, bag, slot, itemID, link, false)
+	else
+		AppendBagTooltip(tooltip, nil, nil, itemID, link, true)
+	end
+end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall
+	and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, AppendAnyTooltip)
+end
+-- Trainer recipe tooltips (Thaxtin 2026-12-27): the tooltip
+-- item is the recipe; the figures belong to its result item,
+-- resolved by GetTrainerServiceItemLink for that service.
+if hooksecurefunc and GameTooltip.SetTrainerService then
+	hooksecurefunc(GameTooltip, "SetTrainerService", function(self, index)
+		if tooltipMarks[self] then return end
+		if not GetTrainerServiceItemLink or type(index) ~= "number" then return end
+		local ok, link = pcall(GetTrainerServiceItemLink, index)
+		if not ok then return end
+		local itemID = ItemIDFromLink(link)
+		if not itemID then return end
+		tooltipMarks[self] = true
+		AppendBagTooltip(self, nil, nil, itemID, link, true)
+	end)
+end
+if hooksecurefunc then
+	for _, setter in ipairs({ "SetQuestItem", "SetQuestLogItem", "SetMerchantItem", "SetTradeSkillItem", "SetAuctionItem", "SetInboxItem", "SetLootItem", "SetHyperlink" }) do
+		if GameTooltip[setter] then
+			hooksecurefunc(GameTooltip, setter, function(self) AppendAnyTooltip(self) end)
+		end
 	end
 end
 
@@ -1351,6 +1431,8 @@ local function BuildAbout(page)
 		box:SetText(address)
 		box:SetCursorPosition(0)
 		box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		box:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+		box:SetScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
 		box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 		box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 		box:SetScript("OnTextChanged", function(self)
@@ -1379,7 +1461,7 @@ local function BuildAbout(page)
 	Block("|cffffd200" .. "Ideal Dungeon Level Explorer (IDLE)" .. "|r" .. "|cffEBE6D6" .. " — " .. "dungeon timing at a glance: the level you can pick up ALL of a dungeon's quests, and the level you can realistically complete them all. Opens from its minimap button (the Dungeon Finder eye)." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Monster Observation Bank (IMOB)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Quietly learns the truth about WoW Forever mobs — what they cast, what they drop, and whether they run — from real fights, and banks it for your tooltips." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Talent Comparison Helper (ITCH)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Shows you, in plain English, exactly what a talent or Legacy build does — every effect, with real numbers — and compares two builds side by side so you can see what you would gain and what you would lose." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
-	Block("|cffffd200" .. "Ideal Gold Overview, Live Display (IGOLD)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Your gold, day by day: today's net, yesterday, this week and this month, every character's balance and the all-characters total." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
+	Block("|cffffd200" .. "Ideal Gold Overview, Live Display (IGOLD)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Goblin-grade accounting. Today's net, yesterday, this week and this month, every character's balance and the all-characters total." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Detailed Analysis & Threat Analyzer (IDATA)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Damage, threat and loot-roll meters, with threat on every nameplate." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("|cffffd200" .. "Ideal Echoed Chat History, On Return (IECHO)" .. "|r" .. "|cffEBE6D6" .. " — " .. "Restores your chat history in the chat window after a reload or relog — in colour, with a gold divider marking where restored lines end and live chat begins." .. "|r", "GameFontNormal", 0.92, 0.90, 0.84)
 	Block("What changed in each build: see the What's New tab.", "GameFontNormal", 0.92, 0.90, 0.84)
@@ -1994,7 +2076,7 @@ local function CreateWindow()
 	-- versions at most, the version in landmark gold over body
 	-- cream. Pre-publish build history never appears here; it
 	-- lives in CHANGELOG.md.
-	newsPage._text:SetText("|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
+	newsPage._text:SetText("|cffffd2001.3.0|r\nIOPEN figures now show on item tooltips everywhere they matter — crafting results, vendor, auction, mail, bank, loot and quest items — so you can judge a craft or a purchase before it lands in your bags. Bag tooltips keep the click hint; everywhere else shows the numbers only.\n\n|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
 	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
@@ -2199,6 +2281,11 @@ local function CreateMinimapButton()
 	highlight:SetPoint("CENTER", minimapButton, "CENTER", 0, 0)
 	highlight:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 	highlight:SetBlendMode("ADD")
+	if IOPEN.IsTestBuild() then
+		local badge = minimapButton:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		badge:SetPoint("BOTTOMLEFT", minimapButton, "BOTTOMLEFT", 2, -2)
+		badge:SetText("|cffff0000T|r")
+	end
 
 	minimapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -2477,6 +2564,9 @@ events:SetScript("OnEvent", function(self, event)
 		-- 2026-12-21: no general chat chatter; the What's New tab
 		-- carries what changed). The seen version still advances
 		-- silently, account-wide.
+		if IOPEN.IsTestBuild() and DEFAULT_CHAT_FRAME then
+			DEFAULT_CHAT_FRAME:AddMessage("|cffffd200TEST BUILD RUNNING: IOPEN " .. IOPEN.VERSION .. "|r")
+		end
 		if db.seenVersion ~= IOPEN.VERSION then
 			db.seenVersion = IOPEN.VERSION
 		end
