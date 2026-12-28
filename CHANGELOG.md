@@ -1,5 +1,10 @@
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
 
+## 1.3.0
+
+- IOPEN figures on item tooltips everywhere (crafting, vendor, auction, mail, bank, loot, quest), values only outside bags; bag hint unchanged.
+- About gold-box mouse-up re-highlight; IGOLD family line canonical.
+
 ## 1.2.0
 
 - Titan readout shows bag count + current modifier (IOPEN: 7 · Alt), live on bag changes.

@@ -315,6 +315,7 @@ local function RefreshTitanText()
 	if not titanObject then return end
 	local count = IOPEN.BagCount and IOPEN.BagCount() or 0
 	local label = IOPEN.MODIFIER_LABEL[IOPEN.CurrentModifier()] or "Alt"
-	titanObject.text = count .. " \194\183 " .. label
+	local badge = (IOPEN.IsTestBuild and IOPEN.IsTestBuild()) and "|cffff0000T|r " or ""
+	titanObject.text = badge .. count .. " \194\183 " .. label
 end
 IOPEN.RefreshTitanText = RefreshTitanText
