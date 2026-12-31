@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.4.0-T"
+IOPEN.VERSION = "1.4.0"
 -- Test-build tell (SOP §27, copied IRS IsTestBuild shape):
 -- publish identity (no -T, no T prefix) goes dark.
 function IOPEN.IsTestBuild()
