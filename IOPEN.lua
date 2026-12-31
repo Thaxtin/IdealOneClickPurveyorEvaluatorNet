@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.4.0"
+IOPEN.VERSION = "1.4.1"
 -- Test-build tell (SOP §27, copied IRS IsTestBuild shape):
 -- publish identity (no -T, no T prefix) goes dark.
 function IOPEN.IsTestBuild()
@@ -2100,7 +2100,7 @@ local function CreateWindow()
 	-- versions at most, the version in landmark gold over body
 	-- cream. Pre-publish build history never appears here; it
 	-- lives in CHANGELOG.md.
-	newsPage._text:SetText("|cffffd2001.4.0|r\nNew standalone bar showing what is waiting in your bags, updating live. It snaps end to end with other Ideal bars and moves with them as one strip; shift-drag moves it, right click for options including Show bar and Snap to other Ideal bars.\n\n|cffffd2001.3.0|r\nIOPEN figures now show on item tooltips everywhere they matter — crafting results, vendor, auction, mail, bank, loot and quest items — so you can judge a craft or a purchase before it lands in your bags. Bag tooltips keep the click hint; everywhere else shows the numbers only.\n\n|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
+	newsPage._text:SetText("|cffffd2001.4.1|r\nNew standalone bar showing what is waiting in your bags, updating live. It snaps end to end with other Ideal bars and moves with them as one strip; shift-drag moves it, right click for options including Show bar and Snap to other Ideal bars.\n\n|cffffd2001.3.0|r\nIOPEN figures now show on item tooltips everywhere they matter — crafting results, vendor, auction, mail, bank, loot and quest items — so you can judge a craft or a purchase before it lands in your bags. Bag tooltips keep the click hint; everywhere else shows the numbers only.\n\n|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
 	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
@@ -2186,7 +2186,7 @@ local minimapButton, minimapDragMoved = nil, false
 local function UpdateMinimapPosition()
 	if not minimapButton then return end
 	local angle = math.rad(DB().minimapAngle or 200)
-	-- Radius from the minimap's real width (the IRS 1.4.0 fix):
+	-- Radius from the minimap's real width (the IRS 1.4.1 fix):
 	-- Forever's minimap is wider than the classic one the old fixed
 	-- radius was tuned for, so derive it -- the button's centre then
 	-- sits ON the outer ring, at any minimap size.
@@ -2385,7 +2385,7 @@ local function CreateMinimapButton()
 	local border = minimapButton:CreateTexture(nil, "OVERLAY")
 	border:SetSize(54, 54)
 	-- The ring artwork inside MiniMap-TrackingBorder is NOT centred
-	-- in its texture canvas (the IRS 1.4.0 fix): anchoring the 54x54
+	-- in its texture canvas (the IRS 1.4.1 fix): anchoring the 54x54
 	-- border at the button's TOPLEFT puts the ring's centre on the
 	-- button's centre, around the icon.
 	border:SetPoint("TOPLEFT", minimapButton, "TOPLEFT", 0, 0)
@@ -2658,7 +2658,7 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
 end)
 
 --------------------------------------------------------------------------
--- Standalone bar (1.4.0, SOP section 28). Copied: IDATA
+-- Standalone bar (1.4.1, SOP section 28). Copied: IDATA
 -- Bar.lua + Logic.lua verbatim-adapted (middle-drop
 -- insert re-copy 2026-12-30).
 --------------------------------------------------------------------------
