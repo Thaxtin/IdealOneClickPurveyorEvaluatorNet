@@ -1,4 +1,4 @@
-## 1.4.0
+## 1.4.1
 - Standalone bar with live bag counts; snaps end-to-end with other Ideal bars (SOP §28), Show bar + Snap ticks.
 
 # Changelog — Ideal One-Click Purveyor, Evaluator & Net (IOPEN)
