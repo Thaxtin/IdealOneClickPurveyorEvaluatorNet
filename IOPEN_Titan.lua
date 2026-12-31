@@ -147,22 +147,50 @@ local function TitanMenuGenerator(frame, root)
 			function() return IOPEN.CurrentModifier() == key end,
 			function() IOPEN.SetModifier(key) end)
 	end
+	if type(root.CreateCheckbox) == "function" then
+		root:CreateCheckbox("Show bar",
+			function() return IOPEN.BarShown() end,
+			function() IOPEN.SetBarShown(not IOPEN.BarShown()) end)
+		root:CreateCheckbox("Snap to other Ideal bars",
+			function() return IOPEN.BarSnapOn() end,
+			function() IOPEN.SetBarSnap(not IOPEN.BarSnapOn()) end)
+		root:CreateCheckbox("Lock bar",
+			function() return IOPEN.BarLocked() end,
+			function() IOPEN.SetBarLocked() end)
+		if type(root.CreateDivider) == "function" then root:CreateDivider() end
+		root:CreateCheckbox("Show Icon",
+			function() return IOPEN.BarDisplay("barShowIcon") end,
+			function() IOPEN.SetBarDisplay("barShowIcon") end)
+		root:CreateCheckbox("Show Label Text",
+			function() return IOPEN.BarDisplay("barShowLabel") end,
+			function() IOPEN.SetBarDisplay("barShowLabel") end)
+		root:CreateCheckbox("Show Colored Text",
+			function() return IOPEN.BarDisplay("barShowColored") end,
+			function() IOPEN.SetBarDisplay("barShowColored") end)
+	end
+	if type(root.CreateCheckbox) == "function" then
+		root:CreateCheckbox("Hide", function() return false end, function() IOPEN.SetBarShown(false) end)
+	end
 end
 IOPEN.TitanMenuGenerator = TitanMenuGenerator
+
+function IOPEN.HideFromMenu()
+	-- Titan Hide hides the Titan plugin (Titan standard),
+	-- not the standalone bar.
+	if type(_G.TitanPanelRightClickMenu_Hide) == "function" then
+		pcall(_G.TitanPanelRightClickMenu_Hide, IOPEN.FULLNAME)
+	else
+		IOPEN.SetBarShown(false)
+	end
+end
 
 local function OnTitanClick(frame, button)
 	if button == "RightButton" then
 		HideHoverTooltips()
-		local titanMenu = Titan_Menu
-		if type(titanMenu) == "table" and type(titanMenu.AddContextMenu) == "function" then
-			-- Never two menus at once: our own tick menu
-			-- closes as Titan's opens.
-			if IOPEN.HideModifierMenu then IOPEN.HideModifierMenu() end
-			titanMenu.AddContextMenu(frame, TitanMenuGenerator)
-			return
-		end
-		-- Fallback: our own tick menu under the clicked frame.
-		if IOPEN.ToggleModifierMenu then IOPEN.ToggleModifierMenu(frame) end
+		-- SOP appearance: default tick-line dropdown,
+		-- same as bar/minimap (boxed MenuUtil is IGROW
+		-- exception only). Own menu under Titan frame.
+		if IOPEN.ToggleModifierMenu then IOPEN.ToggleModifierMenu(frame, true) end
 	elseif button == "LeftButton" then
 		IOPEN.ToggleWindow()
 	end

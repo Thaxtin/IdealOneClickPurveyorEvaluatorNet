@@ -1,6 +1,0 @@
-package-as: IdealOneClickPurveyorEvaluatorNet
-
-enable-nolib-creation: no
-
-ignore:
-  - .github

@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.3.0"
+IOPEN.VERSION = "1.4.0-T"
 -- Test-build tell (SOP §27, copied IRS IsTestBuild shape):
 -- publish identity (no -T, no T prefix) goes dark.
 function IOPEN.IsTestBuild()
@@ -95,6 +95,11 @@ local function DB()
 	end
 	if type(db.minimapAngle) ~= "number" then db.minimapAngle = 200 end
 	if type(db.minimapShow) ~= "boolean" then db.minimapShow = true end
+	if type(db.barShow) ~= "boolean" then db.barShow = true end
+	if type(db.barSnap) ~= "boolean" then db.barSnap = true end
+	if type(db.barShowIcon) ~= "boolean" then db.barShowIcon = true end
+	if type(db.barShowLabel) ~= "boolean" then db.barShowLabel = true end
+	if type(db.barShowColored) ~= "boolean" then db.barShowColored = true end
 	-- The pre-publish anomaly log is stripped in this shipping
 	-- build (v0.3.8): a log a test build saved is dropped here, so
 	-- the shipped SavedVariables carry no log footprint at all.
@@ -1607,7 +1612,7 @@ local function RefreshWindow()
 		end
 	end
 	local found = ScanBags()
-	local y = -36 -- below the At a Glance controls at the page top
+	local y = -88 -- below the At a Glance controls at the page top
 	local rowIndex = 0
 	local anyRows = false
 	for _, section in ipairs(SECTIONS) do
@@ -1994,6 +1999,25 @@ local function CreateWindow()
 	minimapLabel:SetText("Show the minimap button")
 	window._minimapCheck = minimapCheck
 	window._minimapLabel = minimapLabel
+	local barCheck = CreateFrame("CheckButton", "IOPENBarCheck", glancePage, "UICheckButtonTemplate")
+	barCheck:SetSize(24, 24); barCheck:SetPoint("TOPLEFT", glancePage, "TOPLEFT", 0, -26)
+	barCheck:SetChecked(DB().barShow)
+	barCheck:SetScript("OnClick", function(self) DB().barShow = self:GetChecked() and true or false; IOPEN.RefreshBarVisibility() end)
+	local barLabel = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	barLabel:SetPoint("LEFT", barCheck, "RIGHT", 2, 0); barLabel:SetText("Show bar")
+	local snapCheck = CreateFrame("CheckButton", "IOPENSnapCheck", glancePage, "UICheckButtonTemplate")
+	snapCheck:SetSize(24, 24); snapCheck:SetPoint("TOPLEFT", glancePage, "TOPLEFT", 180, -26)
+	snapCheck:SetChecked(DB().barSnap)
+	snapCheck:SetScript("OnClick", function(self) DB().barSnap = self:GetChecked() and true or false; IOPEN.ApplyBarSnap() end)
+	local snapLabel = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	snapLabel:SetPoint("LEFT", snapCheck, "RIGHT", 2, 0); snapLabel:SetText("Snap to other Ideal bars")
+	local lockCheck = CreateFrame("CheckButton", "IOPENLockCheck", glancePage, "UICheckButtonTemplate")
+	lockCheck:SetSize(24, 24); lockCheck:SetPoint("TOPLEFT", glancePage, "TOPLEFT", 0, -50)
+	lockCheck:SetChecked(DB().barLocked == true)
+	lockCheck:SetScript("OnClick", function(self) DB().barLocked = self:GetChecked() and true or false end)
+	local lockLabel = glancePage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	lockLabel:SetPoint("LEFT", lockCheck, "RIGHT", 2, 0); lockLabel:SetText("Lock bar")
+	window._barCheck, window._snapCheck, window._lockCheck = barCheck, snapCheck, lockCheck
 
 	-- The cycle button wears the house kit too (v0.3.10, SOP
 	-- §7: every button on the panel, no exceptions).
@@ -2076,7 +2100,7 @@ local function CreateWindow()
 	-- versions at most, the version in landmark gold over body
 	-- cream. Pre-publish build history never appears here; it
 	-- lives in CHANGELOG.md.
-	newsPage._text:SetText("|cffffd2001.3.0|r\nIOPEN figures now show on item tooltips everywhere they matter — crafting results, vendor, auction, mail, bank, loot and quest items — so you can judge a craft or a purchase before it lands in your bags. Bag tooltips keep the click hint; everywhere else shows the numbers only.\n\n|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
+	newsPage._text:SetText("|cffffd2001.4.0|r\nNew standalone bar showing what is waiting in your bags, updating live. It snaps end to end with other Ideal bars and moves with them as one strip; shift-drag moves it, right click for options including Show bar and Snap to other Ideal bars.\n\n|cffffd2001.3.0|r\nIOPEN figures now show on item tooltips everywhere they matter — crafting results, vendor, auction, mail, bank, loot and quest items — so you can judge a craft or a purchase before it lands in your bags. Bag tooltips keep the click hint; everywhere else shows the numbers only.\n\n|cffffd2001.2.0|r\nThe Titan button now shows how much is waiting in your bags and which modifier is armed, like IOPEN: 7 \194\183 Alt, updating as your bags change. The About page addresses sit in gold boxes, ready to click and copy.\n\n|cffffd2001.1.0|r\nThe right-click menus are back on both buttons: right-click the minimap or Titan button to choose the bag-click modifier without opening the panel. The About page addresses now wrap so the whole address shows, ready to copy, and the add-on's line sits under its title there.\n\n|cffffd2001.0.1|r\nQuieter: IOPEN no longer prints update notices or modifier changes to chat — the What's New tab carries what changed, and the panel shows the current modifier. The minimap button's right-click menu is gone — the bag-click modifier lives on the panel's cycle button and /iopen. Both button tooltips now show what your bags hold, and the About page carries the CurseForge addresses, ready to copy.\n\nPublished December 19, 2026")
 	BuildAbout(aboutPage)
 
 	local function ShowTab(which)
@@ -2126,6 +2150,9 @@ local function ToggleWindow()
 		-- Jason's ruling (2026-12-13): the window opens on At a
 		-- Glance EVERY time, even if another tab was showing when
 		-- it was closed.
+		if window._lockCheck then window._lockCheck:SetChecked(DB().barLocked == true) end
+		if window._barCheck then window._barCheck:SetChecked(DB().barShow) end
+		if window._snapCheck then window._snapCheck:SetChecked(DB().barSnap) end
 		window._ShowTab("glance")
 		window:Show()
 	end
@@ -2210,6 +2237,7 @@ local modifierMenu
 -- saved modifier. Blizzard's own dropdown frame carries the
 -- black background and click-away dismissal; a hand-drawn menu
 -- matched neither (Thaxtin live catches, 2026-12-24).
+local menuFromTitan = false
 local function AddModifierEntries()
 	local info = UIDropDownMenu_CreateInfo()
 	info.text = "Bag clicks use:"
@@ -2223,18 +2251,106 @@ local function AddModifierEntries()
 		info.func = function() SetModifier(key) end
 		UIDropDownMenu_AddButton(info)
 	end
+	info = UIDropDownMenu_CreateInfo()
+	info.text = "Show bar"
+	info.checked = DB().barShow
+	info.func = function() DB().barShow = not DB().barShow; if IOPEN.RefreshBarVisibility then IOPEN.RefreshBarVisibility() end end
+	UIDropDownMenu_AddButton(info)
+	info = UIDropDownMenu_CreateInfo()
+	info.text = "Snap to other Ideal bars"
+	info.checked = DB().barSnap
+	info.func = function() DB().barSnap = not DB().barSnap; if IOPEN.ApplyBarSnap then IOPEN.ApplyBarSnap() end end
+	UIDropDownMenu_AddButton(info)
+	info = UIDropDownMenu_CreateInfo()
+	info.text = "Lock bar"; info.checked = DB().barLocked == true
+	info.func = function() DB().barLocked = DB().barLocked ~= true end
+	UIDropDownMenu_AddButton(info)
+	-- Titan standard display block (copied IMOB tBar.lua
+	-- AddBarDisplayEntries): separator, Show Icon, Show
+	-- Label Text, Show Colored Text, Hide.
+	info = UIDropDownMenu_CreateInfo()
+	info.text = ""; info.disabled = true; info.notCheckable = true
+	UIDropDownMenu_AddButton(info)
+	local function dtick(label, key)
+		info = UIDropDownMenu_CreateInfo()
+		info.text = "|cffebe6d6" .. label .. "|r"
+		info.checked = DB()[key] ~= false
+		info.func = function() local d=DB(); d[key] = not (d[key] ~= false); if IOPEN.RefreshBar then IOPEN.RefreshBar() end end
+		UIDropDownMenu_AddButton(info)
+	end
+	dtick("Show Icon", "barShowIcon")
+	dtick("Show Label Text", "barShowLabel")
+	dtick("Show Colored Text", "barShowColored")
+	info = UIDropDownMenu_CreateInfo()
+	info.text = "|cffebe6d6Hide|r"; info.notCheckable = true
+	info.func = function() if menuFromTitan and IOPEN.HideFromMenu then IOPEN.HideFromMenu() else DB().barShow = false; IOPEN.RefreshBarVisibility() end end
+	UIDropDownMenu_AddButton(info)
 end
 
 -- The anchor follows the door used: the minimap button's own
 -- right click passes nothing and the menu hangs at the minimap
 -- button; a caller with its own frame (the Titan fallback
 -- path) passes it and the menu hangs at that frame.
-local function ToggleModifierMenu(anchor)
+
+-- Menu timeout SOP (Copied: IDATA Broker.lua WatchMenu,
+-- IGROW ShowFamilyMenu): stays over menu/anchor, no
+-- timeout, closes mouse gone both.
+local menuWatcher, menuAnchor = nil, nil
+local function StopMenuCounting(list)
+	if type(_G.UIDropDownMenu_StopCounting) == "function" then
+		pcall(_G.UIDropDownMenu_StopCounting, list)
+	end
+	list.isCounting = nil
+	list.showTimer = nil
+end
+local function WatchMenu(anchor)
+	menuAnchor = anchor
+	for level = 1, 3 do
+		local list = _G["DropDownList" .. level]
+		if list and list.IsShown and list:IsShown() then StopMenuCounting(list) end
+	end
+	if not menuWatcher then
+		menuWatcher = CreateFrame("Frame")
+		local acc = 0
+		menuWatcher:SetScript("OnUpdate", function(self, elapsed)
+			acc = acc + (elapsed or 0)
+			if acc < 0.1 then return end
+			acc = 0
+			local anyShown, anyOver = false, false
+			for level = 1, 3 do
+				local list = _G["DropDownList" .. level]
+				if list and list.IsShown and list:IsShown() then
+					anyShown = true
+					StopMenuCounting(list)
+					local ok, over = pcall(list.IsMouseOver, list)
+					if not ok or over ~= false then anyOver = true end
+					if list.SetAlpha then list:SetAlpha(1) end
+				end
+			end
+			if not anyShown then self:Hide() return end
+			local aok, aover = false, false
+			if menuAnchor and menuAnchor.IsMouseOver then
+				aok, aover = pcall(menuAnchor.IsMouseOver, menuAnchor)
+			end
+			if not anyOver and aok and aover == false then
+				self:Hide()
+				if CloseDropDownMenus then CloseDropDownMenus() end
+			end
+		end)
+	end
+	menuWatcher:Show()
+end
+
+IOPEN.WatchMenu = WatchMenu
+
+local function ToggleModifierMenu(anchor, fromTitan)
+	menuFromTitan = fromTitan == true
 	if not modifierMenu then
 		modifierMenu = CreateFrame("Frame", "IOPENModifierMenu", UIParent, "UIDropDownMenuTemplate")
 		UIDropDownMenu_Initialize(modifierMenu, AddModifierEntries)
 	end
 	ToggleDropDownMenu(1, nil, modifierMenu, anchor or minimapButton, 0, 0)
+	WatchMenu(anchor or minimapButton)
 end
 IOPEN.ToggleModifierMenu = ToggleModifierMenu -- the Titan button's fallback menu hangs through here
 
@@ -2542,6 +2658,2117 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
 end)
 
 --------------------------------------------------------------------------
+-- Standalone bar (1.4.0, SOP section 28). Copied: IDATA
+-- Bar.lua + Logic.lua verbatim-adapted (middle-drop
+-- insert re-copy 2026-12-30).
+--------------------------------------------------------------------------
+local B = {}
+function B.Readable(v) return type(v)=='number' and v==v and v~=math.huge and v~=-math.huge end
+
+-- Standalone role bar + snap strip (1.0.6, SOP section 28,
+-- Thaxtin 2026-12-30): height 24, width auto-grows, shows
+-- the resolved role. Bars snap end to end (LEFT/RIGHT only,
+-- flush seam) into one strip via a shared registry; no
+-- host addon, subset installs work alone.
+-- Copied: snap scoring from B.SnapSide / B.BestSnap above
+-- (Logic.lua SnapSide/BestSnap, ForeverMeter mechanism
+-- widened after Thaxtin live "finicky": edge within 24,
+-- alignment within 48, nearest side scored), restricted
+-- to LEFT/RIGHT with a flush seam (no 2px gap).
+B.BAR_H = 24
+B.BAR_SNAP_EDGE = 24
+B.BAR_SNAP_ALIGN = 48
+-- Break-loose distance (plain drag, no modifier --
+-- Thaxtin simpler ruling 2026-12-30, Alt route
+-- dropped): dragging a follower piece this far from
+-- its seat breaks it loose to rearrange; under it the
+-- strip moves as one / the piece springs back. The
+-- head (left end) is the strip handle: plain drag
+-- moves the whole strip any distance, never breaks.
+-- Tooltip teaches both gestures. Copied: Bazooka
+-- bar-vs-plugin drag split (Bar.OnDragStart moves the
+-- bar, Plugin.OnDragStart detaches the plugin,
+-- Bazooka.lua:457/1449) -- head = bar, follower =
+-- plugin, no modifier.
+B.BAR_BREAK_DIST = 40
+-- Rejoin hysteresis: a broken piece must come back
+-- well inside the break distance to rejoin. One shared
+-- threshold flickered break/rejoin/break on cursor
+-- jitter at the boundary, each flip re-laying the
+-- strip and waking every peer watcher (desk simulation
+-- 2026-12-30: 6 transitions on a 39/41 jitter path).
+B.BAR_REJOIN_DIST = 24
+B.BAR_SCALE_MIN = 0.6
+B.BAR_SCALE_MAX = 1.6
+-- Layering (SOP section 28, Thaxtin 2026-12-30, peer
+-- Titan FULLSCREEN plugins): all bars HIGH strata,
+-- frame level by strip order (head lowest, follower
+-- +1), dragged bar raises above the strip while
+-- dragging. Same-strata no-level bars hide under each
+-- other on overlap.
+B.BAR_BASE_LEVEL = 10
+B.BAR_DRAG_RAISE = 100
+
+-- Width auto-grows to content: icon 16 at x6, text at x27,
+-- 8 right padding; never narrower than the house feel.
+function B.BarWidth(textWidth, showIcon)
+  if type(textWidth) ~= "number" or textWidth ~= textWidth
+    or textWidth <= 0 then
+    return showIcon == false and 80 or 110
+  end
+  if showIcon == false then
+    return math.max(60, math.ceil(textWidth) + 14)
+  end
+  return math.max(110, math.ceil(textWidth) + 35)
+end
+function B.ClampBarScale(v)
+  if type(v) ~= "number" or v ~= v then return 1 end
+  if v < B.BAR_SCALE_MIN then return B.BAR_SCALE_MIN end
+  if v > B.BAR_SCALE_MAX then return B.BAR_SCALE_MAX end
+  return v
+end
+-- Saved bar state, normalized in place: shown default ON,
+-- scale clamped, arrangement (prev/next neighbour ids,
+-- loose flag, arranged flag) junk-proofed. barArranged
+-- false = never placed: first run pre-snaps onto the end
+-- of any strip already standing (John Proof discovery).
+function B.NormalizeBarState(db)
+  db = type(db) == "table" and db or {}
+  if type(db.barShow) ~= "boolean" then db.barShow = true end
+  -- Snap tick (Thaxtin amendment): default ON; OFF the
+  -- bar never snaps or joins the strip.
+  if type(db.barSnap) ~= "boolean" then db.barSnap = true end
+  -- Lock bar tick (SOP section 28 Option B): default
+  -- OFF; junk saved state reads unlocked everywhere
+  -- (Copied: IMOB Bar.lua:186 normalize line).
+  if type(db.barLocked) ~= "boolean" then
+    db.barLocked = false end
+  -- Display-block ticks (SOP 28 mirror): default ON.
+  if type(db.barShowIcon) ~= "boolean" then
+    db.barShowIcon = true end
+  if type(db.barShowLabel) ~= "boolean" then
+    db.barShowLabel = true end
+  if type(db.barShowColored) ~= "boolean" then
+    db.barShowColored = true end
+  db.barScale = B.ClampBarScale(db.barScale)
+  if type(db.barPrev) ~= "string" or db.barPrev == ""
+    or db.barPrev == "IOPEN" then db.barPrev = nil end
+  if type(db.barNext) ~= "string" or db.barNext == ""
+    or db.barNext == "IOPEN" then db.barNext = nil end
+  if db.barPrev and db.barPrev == db.barNext then
+    db.barNext = nil
+  end
+  -- Remembered slot: where the bar sat before Snap was
+  -- turned off, so turning it back on slots it home.
+  if type(db.barSlotPrev) ~= "string"
+    or db.barSlotPrev == "" or db.barSlotPrev == "IOPEN" then
+    db.barSlotPrev = nil
+  end
+  if type(db.barSlotNext) ~= "string"
+    or db.barSlotNext == "" or db.barSlotNext == "IOPEN" then
+    db.barSlotNext = nil
+  end
+  if db.barSlotPrev and db.barSlotPrev == db.barSlotNext then
+    db.barSlotNext = nil
+  end
+  db.barLoose = db.barLoose == true
+  db.barArranged = db.barArranged == true
+  if db.barLoose then db.barPrev, db.barNext = nil, nil end
+  local points = { TOPLEFT = true, TOP = true,
+    TOPRIGHT = true, LEFT = true, CENTER = true,
+    RIGHT = true, BOTTOMLEFT = true, BOTTOM = true,
+    BOTTOMRIGHT = true }
+  if not points[db.barPoint] or not points[db.barRelPoint]
+    or type(db.barX) ~= "number" or db.barX ~= db.barX
+    or type(db.barY) ~= "number" or db.barY ~= db.barY then
+    db.barPoint, db.barRelPoint = nil, nil
+    db.barX, db.barY = nil, nil
+  end
+  return db
+end
+
+-- Side of `other` a dropped bar rect snapped against,
+-- LEFT/RIGHT only (end to end), flush seam. Rects are
+-- { left, right, bottom, top } (frame GetRect order).
+-- Copied scoring: B.SnapSide above, sides restricted.
+function B.BarSnapSide(rect, other, edge, align)
+  edge = edge or B.BAR_SNAP_EDGE
+  align = align or B.BAR_SNAP_ALIGN
+  if type(rect) ~= "table" or type(other) ~= "table" then
+    return nil
+  end
+  for i = 1, 4 do
+    if type(rect[i]) ~= "number"
+      or type(other[i]) ~= "number" then
+      return nil
+    end
+  end
+  local crossV = math.min(math.abs(rect[3] - other[3]),
+    math.abs(rect[4] - other[4]))
+  if crossV > align then return nil end
+  -- Approach side gates the candidate: a piece coming
+  -- from the left can only seat LEFT, from the right
+  -- only RIGHT. Ungated, a piece overlapping a narrow
+  -- bar from the left scores its right edge against
+  -- the bar's right edge and seats INSIDE the strip
+  -- instead of on its left end -- left snap read hard
+  -- live while right snap worked (Thaxtin 2026-12-30).
+  local centre = (rect[1] + rect[2]) / 2
+  local otherCentre = (other[1] + other[2]) / 2
+  local candidates = {}
+  if centre >= otherCentre then
+    candidates[#candidates + 1] = { side = "RIGHT",
+      edge = math.abs(rect[1] - other[2]) }
+  end
+  if centre <= otherCentre then
+    candidates[#candidates + 1] = { side = "LEFT",
+      edge = math.abs(rect[2] - other[1]) }
+  end
+  local best, bestScore = nil, nil
+  for _, c in ipairs(candidates) do
+    if c.edge <= edge then
+      local score = c.edge + crossV
+      if bestScore == nil or score < bestScore then
+        best, bestScore = c.side, score
+      end
+    end
+  end
+  return best
+end
+-- Nearest bar snap among registry others ({ id =, rect = });
+-- returns id, side, score or nil. Copied: B.BestSnap
+-- nearest-scored shape, LEFT/RIGHT only.
+function B.BestBarSnap(rect, others)
+  local bestId, bestSide, bestScore = nil, nil, nil
+  for _, other in ipairs(others or {}) do
+    local side = B.BarSnapSide(rect, other.rect)
+    if side then
+      local o = other.rect
+      local crossV = math.min(math.abs(rect[3] - o[3]),
+        math.abs(rect[4] - o[4]))
+      local edge = side == "RIGHT"
+        and math.abs(rect[1] - o[2])
+        or math.abs(rect[2] - o[1])
+      local score = edge + crossV
+      if bestScore == nil or score < bestScore then
+        bestId, bestSide, bestScore = other.id, side, score
+      end
+    end
+  end
+  return bestId, bestSide, bestScore
+end
+
+-- Strip chain model (pure): nodes is an array of
+-- { id =, shown =, prev = id|nil, next = id|nil } in
+-- registry order. A strip is one chain; a loose bar is a
+-- chain of one. Hidden pieces keep their slot in the
+-- chain: the visible list closes the gap, and reshowing
+-- slots the piece back where it was.
+local function BarNode(nodes, id)
+  for _, n in ipairs(nodes or {}) do
+    if n.id == id then return n end
+  end
+  return nil
+end
+-- All chains, each an ordered id list (hidden included).
+-- Registry order breaks ties; cycles and dangling links
+-- can never loop or drop a bar.
+function B.BarStripChains(nodes)
+  nodes = type(nodes) == "table" and nodes or {}
+  local seen, chains = {}, {}
+  local function walk(start)
+    local chain, node = {}, start
+    while node and not seen[node.id] do
+      seen[node.id] = true
+      chain[#chain + 1] = node.id
+      node = node.next and BarNode(nodes, node.next) or nil
+    end
+    if #chain > 0 then chains[#chains + 1] = chain end
+  end
+  for _, n in ipairs(nodes) do
+    if not n.prev or not BarNode(nodes, n.prev) then
+      walk(n)
+    end
+  end
+  for _, n in ipairs(nodes) do
+    if not seen[n.id] then walk(n) end
+  end
+  return chains
+end
+-- Heal conflicting chain claims into one consistent
+-- chain per connected strip. Peer bars seat themselves
+-- by writing only their own stripAnchor (IDLE
+-- AnchorToStrip shape): two pieces can claim the same
+-- prev, a LEFT claim can contradict a prev claim, or
+-- claims can cycle. Derived naively, the extra piece
+-- orphans into its own chain -- LayoutStrip never
+-- anchors it, ChainOf calls it loose/head, and the
+-- strip falls apart on drag (Thaxtin live 2026-12-30,
+-- despite the head handle). A conflicted component is
+-- re-ordered by physical left (node.left, registry
+-- order breaking ties) -- the strip the player sees --
+-- and relinked prev/next consistently. A consistent
+-- chain is never touched, so a normal drag/rearrange
+-- cannot be re-ordered under the cursor.
+-- Copied: none -- new, peer-checked IDLE AnchorToStrip
+-- (own-anchor-only writes), ITIME Surfaces.lua and
+-- IMOB/IOPEN Bar.lua Nodes derivation (same conflict
+-- hole in every copy).
+function B.BarStripCanonicalize(nodes)
+  nodes = type(nodes) == "table" and nodes or {}
+  local byId = {}
+  for i, n in ipairs(nodes) do
+    n.index = n.index or i
+    byId[n.id] = n
+  end
+  -- Undirected adjacency from every claim, plus the
+  -- conflict census: duplicate prev/next claimants or
+  -- a prev/next pair that does not answer each other.
+  local adj, conflict = {}, {}
+  local function link(a, b)
+    if not byId[a] or not byId[b] or a == b then
+      return
+    end
+    adj[a] = adj[a] or {}
+    adj[b] = adj[b] or {}
+    adj[a][b] = true
+    adj[b][a] = true
+  end
+  local prevClaims, nextClaims = {}, {}
+  for _, n in ipairs(nodes) do
+    if n.prev and byId[n.prev] then
+      link(n.id, n.prev)
+      prevClaims[n.prev] = (prevClaims[n.prev] or 0) + 1
+      if byId[n.prev].next ~= n.id then
+        conflict[n.id] = true
+        conflict[n.prev] = true
+      end
+    end
+    if n.next and byId[n.next] then
+      link(n.id, n.next)
+      nextClaims[n.next] = (nextClaims[n.next] or 0) + 1
+      if byId[n.next].prev ~= n.id then
+        conflict[n.id] = true
+        conflict[n.next] = true
+      end
+    end
+  end
+  for id, c in pairs(prevClaims) do
+    if c > 1 then conflict[id] = true end
+  end
+  for id, c in pairs(nextClaims) do
+    if c > 1 then conflict[id] = true end
+  end
+  local seen = {}
+  for _, start in ipairs(nodes) do
+    if not seen[start.id] and adj[start.id] then
+      local comp, stack = {}, { start.id }
+      seen[start.id] = true
+      local bad = false
+      while #stack > 0 do
+        local id = table.remove(stack)
+        comp[#comp + 1] = byId[id]
+        if conflict[id] then bad = true end
+        for nb in pairs(adj[id] or {}) do
+          if not seen[nb] then
+            seen[nb] = true
+            stack[#stack + 1] = nb
+          end
+        end
+      end
+      -- A claim cycle answers itself pairwise, so no
+      -- conflict above fires; it shows as at least as
+      -- many undirected edges as pieces.
+      local edges = 0
+      for _, n in ipairs(comp) do
+        for _ in pairs(adj[n.id] or {}) do
+          edges = edges + 1
+        end
+      end
+      if edges / 2 >= #comp then bad = true end
+      if bad and #comp > 1 then
+        table.sort(comp, function(a, b)
+          local la = type(a.left) == "number"
+            and a.left or nil
+          local lb = type(b.left) == "number"
+            and b.left or nil
+          if la and lb and la ~= lb then
+            return la < lb
+          end
+          if la and not lb then return true end
+          if lb and not la then return false end
+          return (a.index or 0) < (b.index or 0)
+        end)
+        for i, n in ipairs(comp) do
+          n.prev = comp[i - 1] and comp[i - 1].id
+            or nil
+          n.next = comp[i + 1] and comp[i + 1].id
+            or nil
+        end
+      end
+    end
+  end
+  return nodes
+end
+-- Visible ids of one chain, in order: hiding a middle
+-- piece closes the gap in this list.
+function B.BarStripVisible(nodes, chain)
+  local out = {}
+  for _, id in ipairs(chain or {}) do
+    local n = BarNode(nodes, id)
+    if n and n.shown ~= false then out[#out + 1] = id end
+  end
+  return out
+end
+-- Detach a piece: its neighbours link to each other (gap
+-- closes), the piece stands loose. Returns true if the
+-- piece was in a chain.
+function B.BarStripDetach(nodes, id)
+  local node = BarNode(nodes, id)
+  if not node then return false end
+  local was = node.prev ~= nil or node.next ~= nil
+  local prev = node.prev and BarNode(nodes, node.prev)
+  local nxt = node.next and BarNode(nodes, node.next)
+  if prev then prev.next = node.next end
+  if nxt then nxt.prev = node.prev end
+  node.prev, node.next = nil, nil
+  return was
+end
+-- Insert a piece beside a target: side "RIGHT" seats it
+-- on the target's right, "LEFT" on its left, relinking
+-- the chain (rearrange / snap-on / slot-back all land
+-- here). The piece's old neighbours close their gap.
+function B.BarStripInsert(nodes, id, targetId, side)
+  if id == targetId then return false end
+  local node = BarNode(nodes, id)
+  local target = BarNode(nodes, targetId)
+  if not node or not target then return false end
+  if side ~= "LEFT" and side ~= "RIGHT" then return false end
+  B.BarStripDetach(nodes, id)
+  if side == "RIGHT" then
+    local nxt = target.next and BarNode(nodes, target.next)
+    node.prev, node.next = targetId, target.next
+    target.next = id
+    if nxt then nxt.prev = id end
+  else
+    local prev = target.prev and BarNode(nodes, target.prev)
+    node.next, node.prev = targetId, target.prev
+    target.prev = id
+    if prev then prev.next = id end
+  end
+  return true
+end
+-- Insert a whole chain beside a target (combo attach,
+-- Thaxtin live 2026-12-30: IDATA+IGOLD pair would not
+-- attach to the main strip -- plain drag of an in-strip
+-- piece never evaluated a drop seat, and inserting the
+-- grabbed piece alone would tear the pair's order).
+-- Side "LEFT" seats the chain before the target,
+-- "RIGHT" after it; both chains keep their internal
+-- order. The chain must be a whole chain (head prev
+-- and tail next nil in the model); a target inside the
+-- chain or junk shapes refuse.
+-- Copied: BarStripInsert relink shape above, widened
+-- from one piece to the chain ends.
+function B.BarStripInsertChain(nodes, chain, targetId,
+    side)
+  if type(chain) ~= "table" or #chain == 0 then
+    return false
+  end
+  if side ~= "LEFT" and side ~= "RIGHT" then
+    return false
+  end
+  local target = BarNode(nodes, targetId)
+  if not target then return false end
+  local head = BarNode(nodes, chain[1])
+  local tail = BarNode(nodes, chain[#chain])
+  if not head or not tail then return false end
+  for _, id in ipairs(chain) do
+    if id == targetId or not BarNode(nodes, id) then
+      return false
+    end
+  end
+  if head.prev ~= nil or tail.next ~= nil then
+    return false
+  end
+  if side == "LEFT" then
+    local prev = target.prev
+      and BarNode(nodes, target.prev)
+    head.prev = target.prev
+    if prev then prev.next = chain[1] end
+    tail.next = targetId
+    target.prev = chain[#chain]
+  else
+    local nxt = target.next
+      and BarNode(nodes, target.next)
+    tail.next = target.next
+    if nxt then nxt.prev = chain[#chain] end
+    head.prev = targetId
+    target.next = chain[1]
+  end
+  return true
+end
+-- Pre-snap: a new bar seats on the end of the strip --
+-- right of the last piece of the longest chain standing
+-- (registry order alone when every bar is loose). A bar
+-- alone in the registry stays loose at its default spot.
+function B.BarStripAppendEnd(nodes, id)
+  local node = BarNode(nodes, id)
+  if not node or #(nodes or {}) < 2 then return false end
+  local best = nil
+  for _, chain in ipairs(B.BarStripChains(nodes)) do
+    local hasSelf = false
+    for _, cid in ipairs(chain) do
+      if cid == id then hasSelf = true end
+    end
+    if not hasSelf
+      and (not best or #chain > #best) then
+      best = chain
+    end
+  end
+  if not best then return false end
+  return B.BarStripInsert(nodes, id, best[#best], "RIGHT")
+end
+-- Drag state machine (no modifier): plain drag on
+-- the head (left end) moves the strip as one any
+-- distance; plain drag on a follower under the break
+-- distance moves the strip, past it breaks the piece
+-- loose to rearrange (dragged back under the rejoin
+-- distance it rejoins its slot -- springs back); the
+-- drop seats it in the slot chosen, or loose. Loose
+-- bar moves alone. Thaxtin simpler ruling 2026-12-30
+-- replaced the Alt detach route; tooltip names the
+-- head handle so the middle-piece break reads as
+-- rearrange, not a broken strip drag.
+-- Copied: Bazooka Bar.OnDragStart (bar moves whole)
+-- vs Plugin.OnDragStart detachPlugin (plugin detaches
+-- to rearrange), Bazooka.lua:457/1449/924.
+function B.BarDragDecision(distance, broke, inStrip,
+    isHead)
+  if not inStrip then return "loose" end
+  if isHead then return "strip" end
+  if type(distance) ~= "number" or distance ~= distance then
+    return broke and "break" or "strip"
+  end
+  if broke then
+    return distance <= B.BAR_REJOIN_DIST
+      and "rejoin" or "break"
+  end
+  if distance <= B.BAR_BREAK_DIST then
+    return "strip"
+  end
+  return "break"
+end
+-- Elected owner (SOP section 28 Option B, Thaxtin
+-- 2026-12-30): peer host model without a host addon --
+-- Bazooka/Titan have one host frame owning the ordered
+-- plugin list and every layout write; here the FIRST
+-- bar to register is elected owner and is the sole
+-- layout writer, every other bar only registers its
+-- entry and requests layout. Election is registry
+-- order (load order): deterministic, no negotiation,
+-- no heartbeat. Takeover: if the owner entry leaves
+-- the registry (addon disabled/removed, frame gone),
+-- the next entry in order is owner from that moment;
+-- its watcher sees the owner id change and lays out.
+-- A hidden owner still owns: management runs on a
+-- dedicated frame, never the bar frame itself (a
+-- hidden frame's OnUpdate stops). Pure: entries are
+-- plain tables, junk in -> nil out.
+function B.BarStripOwnerId(entries)
+  if type(entries) ~= "table" then return nil end
+  local first = entries[1]
+  if type(first) ~= "table" then return nil end
+  if type(first.id) ~= "string" or first.id == "" then
+    return nil
+  end
+  return first.id
+end
+function B.BarIsStripOwner(entries, id)
+  return id ~= nil and B.BarStripOwnerId(entries) == id
+end
+-- Drop seat by nearest slot edge (Bazooka Plugin
+-- getDropPlace shape, research igrow-full-peer-sweep
+-- Bazooka.lua:1665: nearest of each piece's left/right
+-- edge-centres to the drop centre decides the slot).
+-- Edge-distance scoring alone (BestBarSnap) misses a
+-- wide piece dropped overlapping narrow pieces -- both
+-- its edges land past the catch -- so rearrange drops
+-- read finicky. Gate stays ours: vertical alignment
+-- within BAR_SNAP_ALIGN and the rect overlapping or
+-- within BAR_SNAP_EDGE horizontally, so a far drop
+-- never teleports into the strip.
+function B.BarStripDropSeat(rect, others)
+  if type(rect) ~= "table" then return nil end
+  for i = 1, 4 do
+    if type(rect[i]) ~= "number" then return nil end
+  end
+  local cx = (rect[1] + rect[2]) / 2
+  local cy = (rect[3] + rect[4]) / 2
+  local bestId, bestSide, bestDist = nil, nil, nil
+  for _, other in ipairs(others or {}) do
+    local o = other.rect
+    if type(o) == "table" and type(o[1]) == "number" then
+      local crossV = math.min(math.abs(rect[3] - o[3]),
+        math.abs(rect[4] - o[4]))
+      local nearX = rect[1] <= o[2] + B.BAR_SNAP_EDGE
+        and rect[2] >= o[1] - B.BAR_SNAP_EDGE
+      if crossV <= B.BAR_SNAP_ALIGN and nearX then
+        local midY = (o[3] + o[4]) / 2
+        local ld = (cx - o[1]) ^ 2 + (cy - midY) ^ 2
+        local rd = (cx - o[2]) ^ 2 + (cy - midY) ^ 2
+        local side, dist = "LEFT", ld
+        if rd < ld then side, dist = "RIGHT", rd end
+        if bestDist == nil or dist < bestDist then
+          bestId, bestSide, bestDist =
+            other.id, side, dist
+        end
+      end
+    end
+  end
+  return bestId, bestSide
+end
+-- Watcher seat gate: seat ourselves only when the
+-- neighbour we remember has newly registered (load
+-- order), on first run, or when forced (Snap tick on,
+-- init, reset). A deliberate detach -- ours or a
+-- peer's -- leaves the neighbour standing and known;
+-- reseating then is the strip reforming under the
+-- player's hand, and every desk copy doing it is the
+-- mechanism war that tore the strip live. Titan/
+-- Bazooka never reseat: one host owns the bar and a
+-- detached plugin stays detached until dropped back.
+function B.BarSeatGate(wantPrev, wantNext, known,
+    present, force)
+  if force then return true end
+  known = type(known) == "table" and known or {}
+  present = type(present) == "table" and present or {}
+  if wantPrev or wantNext then
+    local w = wantPrev or wantNext
+    return present[w] == true and not known[w]
+  end
+  for id in pairs(present) do
+    if not known[id] then return true end
+  end
+  return false
+end
+-- Pending saved claim: a remembered neighbour that
+-- cannot seat yet -- absent from the registry (addon
+-- off / not yet registered) or standing with its Snap
+-- tick off. A passive save (peer SaveAll on its drop,
+-- scale slider, append-end SaveChain) while the claim
+-- is pending must preserve it: SaveOwn reading live
+-- links alone saw loose, wiped prev/next/slot and
+-- saved the stale PlaceOwn spot, so the strip place
+-- was lost for good when the neighbour returned
+-- (placement audit 2026-12-30, reload orders simulated
+-- head/follower/loose x neighbour early/late/absent).
+-- Deliberate loose drops clear the claim explicitly in
+-- DragStop, so preservation never resurrects a piece
+-- the player placed loose on purpose.
+-- Copied: none -- new, peer-checked IMOB/IGOLD SaveOwn
+-- (follower point fixed there; claim wipe still in
+-- every copy: IDATA/ITIME/IOPEN/IGROW/IMOB/IGOLD).
+function B.BarPendingClaim(wantPrev, wantNext, present,
+    snapOn)
+  present = type(present) == "table" and present or {}
+  snapOn = type(snapOn) == "table" and snapOn or {}
+  local function pending(want)
+    if type(want) ~= "string" or want == "" then
+      return nil
+    end
+    if not present[want] or snapOn[want] == false then
+      return want
+    end
+    return nil
+  end
+  return pending(wantPrev), pending(wantNext)
+end
+-- Physical point save decision: loose/head saves its
+-- UIParent spot; a follower anchored to its prev by
+-- layout saves its physical spot too (IMOB Bar.lua
+-- SaveOwn / IGOLD identical: arrangement alone reseats
+-- only while the neighbour stands -- peer off/late on
+-- reload dropped the follower at its stale pre-strip
+-- point). A pending claim standing at the stale
+-- PlaceOwn spot (UIParent anchor, not yet seated)
+-- saves nothing: overwriting the follower's physical
+-- point with the stale spot is the placement loss.
+function B.BarSavePointDecision(loose, ownPrev,
+    relIsPeer, pending)
+  if relIsPeer then return true end
+  if pending then return false end
+  return loose == true or ownPrev == nil
+end
+-- Watcher gate with snap flips: known ids stay known
+-- (deliberate detach never reseats), except a
+-- neighbour whose Snap tick flipped off -> on since
+-- the last tick -- its return is a new registration
+-- for seat purposes, or a pending claim behind a
+-- snap-off neighbour never seats when it comes back.
+-- Returns a fresh known set; peer seat callbacks read
+-- it as the plain known set (protocol-compatible).
+function B.BarWatcherGate(known, wasSnap, nowSnap)
+  known = type(known) == "table" and known or {}
+  wasSnap = type(wasSnap) == "table" and wasSnap or {}
+  nowSnap = type(nowSnap) == "table" and nowSnap or {}
+  local gate = {}
+  for id in pairs(known) do gate[id] = true end
+  for id, on in pairs(nowSnap) do
+    if on and wasSnap[id] == false then
+      gate[id] = nil
+    end
+  end
+  return gate
+end
+-- Saved head/loose point: only a UIParent-relative
+-- anchor may be stored raw. A head anchored to a peer
+-- (LEFT to prev RIGHT, 0/0 -- layout inherit or a
+-- relinked head) stored raw replays against UIParent
+-- on reload and the bar jumps to the screen edge,
+-- tearing the strip (desk simulation 2026-12-30).
+-- Peer-anchored heads save their physical spot as
+-- TOPLEFT against UIParent BOTTOMLEFT instead.
+-- Copied: none -- new, peer-checked Bazooka
+-- detachPlugin (host owns list + neighbours atomically;
+-- our per-addon claims need the same atomic save).
+function B.BarSavedPoint(point, relIsUIParent, relPoint,
+    x, y, left, top, scale)
+  if relIsUIParent and type(point) == "string"
+    and type(relPoint) == "string"
+    and type(x) == "number" and x == x
+    and type(y) == "number" and y == y then
+    return point, relPoint, x, y
+  end
+  if type(left) == "number" and left == left
+    and type(top) == "number" and top == top then
+    if type(scale) ~= "number" or scale <= 0 then
+      scale = 1
+    end
+    return "TOPLEFT", "BOTTOMLEFT",
+      left / scale, top / scale
+  end
+  return nil
+end
+
+
+
+local barFrame, barEntry = nil, nil
+local pendingLayout = false
+local drag = nil
+
+local function InCombat()
+  return InCombatLockdown and InCombatLockdown()
+    and true or false
+end
+
+-- One registry list under both names, whichever a peer
+-- created first; never two lists.
+local function Registry()
+  local reg = _G.IdealBarStrip or _G.IdealBarRegistry
+  if type(reg) ~= "table" then reg = {} end
+  _G.IdealBarStrip = reg
+  _G.IdealBarRegistry = reg
+  -- Peer shape audit (2026-12-30): shipped IDLE/ITIME
+  -- entries are { id =, frame = }; a peer entry without
+  -- id (name/key only, or bare frame) crashed the watcher
+  -- signature concat at Bar.lua:692. Normalize in place:
+  -- derive id from name/key/frame name, drop entries with
+  -- no frame to drive. Never trust shared-table shape.
+  for i = #reg, 1, -1 do
+    local e = reg[i]
+    if type(e) ~= "table" or not e.frame then
+      table.remove(reg, i)
+    elseif type(e.id) ~= "string" or e.id == "" then
+      local nm = e.name or e.key
+        or (e.frame.GetName and e.frame:GetName())
+      e.id = (type(nm) == "string" and nm ~= ""
+        and nm) or ("BAR" .. i)
+    end
+  end
+  -- One entry per id, newest wins: a peer that
+  -- re-registers without removing its stale entry
+  -- leaves two frames claiming one slot, and every
+  -- chain derivation after that is guesswork.
+  local seenId = {}
+  for i = #reg, 1, -1 do
+    if seenId[reg[i].id] then
+      table.remove(reg, i)
+    else
+      seenId[reg[i].id] = true
+    end
+  end
+  return reg
+end
+B.BarRegistry = Registry
+
+local function EntryById(reg, id)
+  for _, e in ipairs(reg) do
+    if e.id == id then return e end
+  end
+  return nil
+end
+local function EntryShown(e)
+  if type(e.shown) == "function" then
+    local ok, v = pcall(e.shown, e)
+    if ok then return v ~= false end
+  end
+  return e.frame and e.frame:IsShown() and true or false
+end
+-- Snap tick on a peer entry: function on IDATA/IDLE/
+-- IMOB/IOPEN entries, BOOLEAN on shipped bars (SOP
+-- section 28 registry protocol -- never call it as a
+-- function). Guard every shape; unknown means on.
+local function EntrySnapOn(e)
+  if e.snap == false then return false end
+  if type(e.snap) == "function" then
+    local ok, v = pcall(e.snap, e)
+    if ok then return v ~= false end
+  end
+  return true
+end
+
+-- Derive chain nodes from the peer stripAnchor shape:
+-- frame.stripAnchor = entry (or frame) this bar sits
+-- right of, stripSide "RIGHT" (LEFT = sits left of it).
+-- Copied: IDLE AnchorToStrip stripAnchor/stripSide
+-- write shape; ITIME Surfaces.lua dependent scan
+-- accepting stripAnchor as entry or frame.
+local function AnchorId(reg, e)
+  local f = e.frame
+  local a = f and f.stripAnchor
+  if type(a) ~= "table" or a == e or a == f then
+    return nil
+  end
+  if a.id and a.id ~= e.id and EntryById(reg, a.id) then
+    return a.id
+  end
+  for _, o in ipairs(reg) do
+    if o.frame == a and o.id ~= e.id then return o.id end
+  end
+  return nil
+end
+local ownPrev, ownNext = nil, nil
+local function Nodes(reg)
+  local nodes, byId = {}, {}
+  for i, e in ipairs(reg) do
+    local n = { id = e.id, shown = EntryShown(e),
+      index = i }
+    -- Physical left, for healing conflicted claims
+    -- into the order the player actually sees.
+    if e.frame and e.frame.GetLeft then
+      local ok, l = pcall(e.frame.GetLeft, e.frame)
+      if ok and type(l) == "number" then
+        local k = 1
+        if e.frame.GetEffectiveScale and UIParent
+            and UIParent.GetEffectiveScale then
+          local okS, es = pcall(
+            e.frame.GetEffectiveScale, e.frame)
+          local us = UIParent:GetEffectiveScale()
+          if okS and type(es) == "number"
+              and type(us) == "number" and us > 0 then
+            k = es / us
+          end
+        end
+        n.left = l * k
+      end
+    end
+    nodes[#nodes + 1] = n
+    byId[e.id] = n
+  end
+  for _, e in ipairs(reg) do
+    local aid = AnchorId(reg, e)
+    if aid and byId[aid] then
+      if e.frame.stripSide == "LEFT" then
+        byId[e.id].next = aid
+        if byId[aid].prev == nil then
+          byId[aid].prev = e.id
+        end
+      else
+        byId[e.id].prev = aid
+        if byId[aid].next == nil then
+          byId[aid].next = e.id
+        end
+      end
+    end
+  end
+  -- Heal duplicate/contradicting/cycling claims into
+  -- one chain in on-screen order; a consistent chain
+  -- passes through untouched.
+  B.BarStripCanonicalize(nodes)
+  -- Snap off = never grabs or is grabbed (SOP section
+  -- 28): a snap-off piece still claiming (or claimed
+  -- by) a slot leaves the chain model here, its
+  -- neighbours linking across it, so no layout or
+  -- strip drag can carry it. ApplyNodes then writes
+  -- its stripAnchor away for real.
+  for _, e in ipairs(reg) do
+    if not EntrySnapOn(e) and byId[e.id] then
+      B.BarStripDetach(nodes, e.id)
+    end
+  end
+  return nodes
+end
+-- Write nodes back ONLY as stripAnchor/stripSide and
+-- scrub any prev/next a peer (or older IDATA) left on
+-- shared entries, so no peer misreads them.
+local function ApplyNodes(reg, nodes)
+  for _, n in ipairs(nodes) do
+    local e = EntryById(reg, n.id)
+    if e then
+      e.prev, e.next = nil, nil
+      if e.frame then
+        local prev = n.prev and EntryById(reg, n.prev)
+        e.frame.stripAnchor = prev or nil
+        e.frame.stripSide = prev and "RIGHT" or nil
+      end
+      if n.id == "IOPEN" then
+        ownPrev, ownNext = n.prev, n.next
+      end
+    end
+  end
+end
+local function RefreshOwnLinks(reg)
+  for _, n in ipairs(Nodes(reg)) do
+    if n.id == "IOPEN" then
+      ownPrev, ownNext = n.prev, n.next
+    end
+  end
+  return ownPrev, ownNext
+end
+local function ChainOf(reg, id)
+  local nodes = Nodes(reg)
+  for _, chain in ipairs(B.BarStripChains(nodes)) do
+    for _, cid in ipairs(chain) do
+      if cid == id then return chain, nodes end
+    end
+  end
+  return { id }, nodes
+end
+
+local function SaveEntry(e)
+  if type(e.save) == "function" then pcall(e.save, e) end
+end
+local function SaveChain(reg, chain)
+  for _, id in ipairs(chain or {}) do
+    local e = EntryById(reg, id)
+    if e then SaveEntry(e) end
+  end
+end
+-- Atomic arrangement save (Bazooka detachPlugin shape:
+-- host removes from its list and relinks neighbours in
+-- one call). Our arrangement lives as per-addon saved
+-- neighbour claims; saving only the dragged piece left
+-- neighbours claiming it, and forced seat at init
+-- resurrected the old chain on reload -- strip reforms
+-- at the loose piece, or jumps (simulation 2026-12-30).
+-- Deliberate player actions only (drop, Snap tick,
+-- reset): at init a pending peer's claim must not be
+-- cleared before its neighbour registers.
+local function SaveAll(reg)
+  for _, e in ipairs(reg or {}) do SaveEntry(e) end
+  -- Own entry may carry no save callback peer-side;
+  -- ours does, but never rely on registry shape.
+  if barEntry and EntryById(reg, "IOPEN") == nil then
+    SaveEntry(barEntry)
+  end
+end
+
+-- Frame position helpers in UIParent coordinates.
+local function FrameLeftTop(f)
+  local l, t = f:GetLeft(), f:GetTop()
+  if not l or not t then return nil end
+  local k = f:GetEffectiveScale()
+    / UIParent:GetEffectiveScale()
+  return l * k, t * k
+end
+local function PlaceAt(f, left, top)
+  local scale = f:GetScale() or 1
+  if scale <= 0 then scale = 1 end
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT",
+    left / scale, top / scale)
+end
+-- Seat our bar flush against a target's left edge,
+-- tops aligned. A RIGHT seat gets this free from
+-- LayoutStrip anchoring; a LEFT-of-head seat makes
+-- our bar the head, and the head keeps its spot -- so
+-- without this the dropped gap (up to the 24 catch)
+-- and vertical offset (up to the 48 align) stayed in
+-- the strip for good. Left snap read hard/broken
+-- live while right snap seated flush (2026-12-30).
+local function PlaceFlushLeftOf(targetEntry, tl, tt)
+  if not barFrame or not targetEntry
+      or not targetEntry.frame then
+    return
+  end
+  if not tl then
+    tl, tt = FrameLeftTop(targetEntry.frame)
+  end
+  if not tl then return end
+  local k = barFrame:GetEffectiveScale()
+    / UIParent:GetEffectiveScale()
+  PlaceAt(barFrame, tl - barFrame:GetWidth() * k, tt)
+end
+-- Would anchoring to `frame` cycle? Walk actual
+-- GetPoint relatives (peer may anchor opposite our
+-- registry chain: IGROW dependent on IDATA while chain
+-- IGROW->IDATA, Bar.lua:208 live). Copied: ITIME
+-- Surfaces.lua ChainsToUs cycle-walk shape.
+local function DependsOn(frame, target)
+  -- Every anchor point, not just point 1: a cycle
+  -- through a second point errors SetPoint exactly
+  -- the same and aborts the layout mid-chain.
+  local seen, stack = {}, { frame }
+  while #stack > 0 do
+    local cur = table.remove(stack)
+    if cur == target then return true end
+    if cur and cur ~= UIParent and not seen[cur] then
+      seen[cur] = true
+      local n = 1
+      if cur.GetNumPoints then
+        local ok, v = pcall(cur.GetNumPoints, cur)
+        if ok and type(v) == "number" and v > 0 then
+          n = v
+        end
+      end
+      for i = 1, n do
+        local _, rel = cur:GetPoint(i)
+        if rel then stack[#stack + 1] = rel end
+      end
+    end
+  end
+  return false
+end
+local function PinIfCycle(anchorFrame, frame)
+  if anchorFrame and frame
+      and DependsOn(anchorFrame, frame) then
+    local l, t = FrameLeftTop(anchorFrame)
+    if l then
+      PlaceAt(anchorFrame, l, t)
+      return true
+    end
+  end
+  return false
+end
+-- Pin a chain's first visible piece at its current
+-- spot when its physical anchor is stale: anchored to
+-- a peer that is no longer its prev (head piece
+-- dragged loose / snap off -- the follower kept its LEFT-to-
+-- head anchor and followed the head wherever it went,
+-- combo could not separate, Thaxtin live 2026-12-30;
+-- IGOLD follower-detach worked because the head
+-- springs/pins, head-detach had no pin). LayoutStrip
+-- never anchors a chain head, so without this pin the
+-- stale anchor survives every layout. The hidden-head
+-- inherit anchor (first visible LEFT to the hidden
+-- head) is live, not stale: strip drag moves the head
+-- and the follower must follow. Acting-bar detach
+-- paths call this too, so separation holds even when
+-- a peer owner copy lacks the pin.
+-- Copied: PinIfCycle/PlaceAt pin shape above.
+local function PinStaleChainHeads(reg, nodes)
+  for _, chain in ipairs(B.BarStripChains(nodes)) do
+    local visible = B.BarStripVisible(nodes, chain)
+    local first = visible[1]
+      and EntryById(reg, visible[1])
+    if first and first.frame
+        and first.frame.GetPoint then
+      local _, rel = first.frame:GetPoint(1)
+      local head = EntryById(reg, chain[1])
+      local inherit = first.id ~= chain[1] and head
+        and rel == head.frame
+      if rel and rel ~= UIParent and not inherit then
+        local l, t = FrameLeftTop(first.frame)
+        if l then PlaceAt(first.frame, l, t) end
+      end
+    end
+  end
+end
+-- Layering (SOP section 28): HIGH strata on every bar
+-- in the registry, frame level by strip order -- head
+-- lowest (BAR_BASE_LEVEL), each follower +1, hidden
+-- pieces keep their order slot. The dragged bar raises
+-- above the whole strip while dragging; layout during
+-- the drag re-applies the raise, drop restores order.
+-- A peer bar mid-drag (frame.dragging, the IDLE/IMOB
+-- shape) keeps its raise through our layout too.
+-- Copied: IMOB Bar.lua ApplyBarLayering (family copy
+-- of this construction, layering aligned first there).
+local function ApplyBarLayering(reg, nodes)
+  reg = reg or Registry()
+  nodes = nodes or Nodes(reg)
+  for _, chain in ipairs(B.BarStripChains(nodes)) do
+    for i, id in ipairs(chain) do
+      local e = EntryById(reg, id)
+      if e and e.frame then
+        if e.frame.SetFrameStrata then
+          pcall(e.frame.SetFrameStrata, e.frame, "HIGH")
+        end
+        if e.frame.SetFrameLevel then
+          local level = B.BAR_BASE_LEVEL + i - 1
+          if (drag and barFrame and e.frame == barFrame)
+              or e.frame.dragging then
+            level = B.BAR_BASE_LEVEL + B.BAR_DRAG_RAISE
+          end
+          pcall(e.frame.SetFrameLevel, e.frame, level)
+        end
+      end
+    end
+  end
+end
+B.ApplyBarLayering = ApplyBarLayering
+
+-- Lay every chain out flush: head keeps its spot, each
+-- visible follower anchors LEFT to the previous visible
+-- bar's RIGHT (flush seam, no gap). Hidden pieces keep
+-- their chain slot; the visible list closes the gap.
+-- A hidden head's spot is inherited by the first visible
+-- piece so the strip does not jump. Combat defers.
+-- OWNER ONLY: non-owner copies delegate, never write.
+local function LayoutStrip()
+  local reg = Registry()
+  if not B.BarIsStripOwner(reg, "IOPEN") then
+    -- Not the elected owner: never write layout here.
+    local ownerId = B.BarStripOwnerId(reg)
+    local owner = ownerId and EntryById(reg, ownerId)
+    if owner and type(owner.layout) == "function" then
+      pcall(owner.layout)
+    end
+    return
+  end
+  local nodes = Nodes(reg)
+  ApplyBarLayering(reg, nodes)
+  if InCombat() then pendingLayout = true return end
+  pendingLayout = false
+  -- Write the healed chain back before laying out, so
+  -- every peer reads the same stripAnchor links this
+  -- layout anchors by (a conflicted claim left in a
+  -- peer frame re-orphans its piece on the next read).
+  ApplyNodes(reg, nodes)
+  PinStaleChainHeads(reg, nodes)
+  -- Two passes at most: pinning a cycle breaks the
+  -- pinned frame's own anchor to its prev, and that
+  -- prev was already laid out this pass -- without a
+  -- second pass the pinned piece stays torn off the
+  -- strip (its stripAnchor never changed, so the
+  -- watcher signature never re-runs layout).
+  for _ = 1, 2 do
+    local pinned = false
+    for _, chain in ipairs(B.BarStripChains(nodes)) do
+      local visible = B.BarStripVisible(nodes, chain)
+      local prevVisible = nil
+      for _, id in ipairs(visible) do
+        local e = EntryById(reg, id)
+        if e and e.frame then
+          if prevVisible and prevVisible.frame ~= e.frame then
+            if PinIfCycle(prevVisible.frame, e.frame) then
+              pinned = true
+            end
+            e.frame:ClearAllPoints()
+            e.frame:SetPoint("LEFT", prevVisible.frame,
+              "RIGHT", 0, 0)
+          elseif id ~= chain[1] then
+            local head = EntryById(reg, chain[1])
+            if head and head.frame and head.frame ~= e.frame then
+              if PinIfCycle(head.frame, e.frame) then
+                pinned = true
+              end
+              e.frame:ClearAllPoints()
+              e.frame:SetPoint("LEFT", head.frame, "LEFT", 0, 0)
+            end
+          end
+          prevVisible = e
+        end
+      end
+    end
+    if not pinned then break end
+  end
+end
+-- Sole layout writer enforcement (Option B): a layout
+-- call from a non-owner copy delegates to the elected
+-- owner's entry.layout and writes nothing itself; a
+-- legacy owner without a layout callback lays out
+-- from its own watcher on the signature change.
+local function OwnerEntry(reg)
+  reg = reg or Registry()
+  local id = B.BarStripOwnerId(reg)
+  return id and EntryById(reg, id) or nil
+end
+local function IsOwner(reg)
+  return B.BarIsStripOwner(reg or Registry(), "IOPEN")
+end
+local function RequestLayout()
+  local reg = Registry()
+  if IsOwner(reg) then
+    LayoutStrip()
+    return
+  end
+  local owner = OwnerEntry(reg)
+  if owner and type(owner.layout) == "function" then
+    pcall(owner.layout)
+  end
+  -- Legacy owner: its watcher owns layout; defer.
+end
+B.LayoutBarStrip = RequestLayout
+B.BarStripOwner = function()
+  local owner = OwnerEntry()
+  return owner and owner.id or nil
+end
+
+-- Scale the whole strip together (loose bar alone):
+-- every chain piece takes the scale, callbacks persist
+-- it in each addon's own SavedVariables.
+local function ApplyStripScale(entry, scale)
+  scale = B.ClampBarScale(scale)
+  local reg = Registry()
+  local chain = ChainOf(reg, entry.id)
+  for _, id in ipairs(chain) do
+    local e = EntryById(reg, id)
+    if e and e.frame then
+      if type(e.setScale) == "function" then
+        pcall(e.setScale, e, scale)
+      else
+        e.frame:SetScale(scale)
+      end
+    end
+  end
+  if not InCombat() then RequestLayout() end
+  return scale
+end
+
+-- Our own persistence: arrangement + position + scale,
+-- across reload. Position saves for a follower too,
+-- and a pending saved claim (neighbour absent or
+-- snap-off, not yet seated) survives a passive save --
+-- see Logic.lua BarPendingClaim / BarSavePointDecision
+-- (placement audit 2026-12-30: peer SaveAll while
+-- IDATA waited on a late/off neighbour wiped the claim
+-- and saved the stale spot; follower point copied
+-- IMOB Bar.lua SaveOwn, IGOLD identical).
+local function SaveOwn()
+  if not barEntry then return end
+  local reg = Registry()
+  RefreshOwnLinks(reg)
+  local db = DB()
+  local present, snapOn = {}, {}
+  for _, e in ipairs(reg) do
+    present[e.id] = true
+    snapOn[e.id] = EntrySnapOn(e)
+  end
+  local pendPrev, pendNext = B.BarPendingClaim(
+    db.barPrev, db.barNext, present, snapOn)
+  if ownPrev then pendPrev = nil end
+  if ownNext then pendNext = nil end
+  db.barPrev = ownPrev or pendPrev
+  db.barNext = ownNext or pendNext
+  db.barLoose = db.barPrev == nil
+    and db.barNext == nil
+  if db.barPrev or db.barNext then
+    db.barSlotPrev, db.barSlotNext =
+      db.barPrev, db.barNext
+  elseif db.barSnap ~= false then
+    -- Deliberately loose with snap on: no old spot to
+    -- return to. Snap off keeps the remembered slot.
+    db.barSlotPrev, db.barSlotNext = nil, nil
+  end
+  db.barArranged = true
+  db.barScale = B.ClampBarScale(barFrame:GetScale())
+  local point, rel, relPoint, x, y =
+    barFrame:GetPoint(1)
+  if B.BarSavePointDecision(db.barLoose, ownPrev,
+      rel ~= nil and rel ~= UIParent,
+      pendPrev ~= nil or pendNext ~= nil) then
+    local left, top = FrameLeftTop(barFrame)
+    local p, rp, px, py = B.BarSavedPoint(point,
+      rel == UIParent, relPoint,
+      B.Readable(x) and x or nil,
+      B.Readable(y) and y or nil,
+      left, top, barFrame:GetScale())
+    if p then
+      db.barPoint, db.barRelPoint = p, rp
+      db.barX, db.barY = px, py
+    end
+  end
+end
+
+local function RefreshBarText()
+  if not barFrame then return end
+  local db = DB()
+  local found = ScanBags()
+  local parts = {}
+  if #found.disenchant>0 then parts[#parts+1]="DE "..#found.disenchant end
+  if #found.lockboxes>0 then parts[#parts+1]="Boxes "..#found.lockboxes end
+  if #found.scrolls>0 then parts[#parts+1]="Scrolls "..#found.scrolls end
+  local text = (db.barShowLabel~=false and "IOPEN" or "") .. (#parts>0 and "  "..table.concat(parts," \194\183 ") or "  clear")
+  if IOPEN.IsTestBuild() then text="|cffff0000T|r "..text end
+  if barFrame.readout:GetText() ~= text then barFrame.readout:SetText(text) end
+  if barFrame.icon then
+    if db.barShowIcon==false then barFrame.icon:Hide() else barFrame.icon:Show() end
+    barFrame.readout:ClearAllPoints()
+    if db.barShowIcon==false then barFrame.readout:SetPoint("LEFT",barFrame,"LEFT",6,0)
+    else barFrame.readout:SetPoint("LEFT",barFrame.icon,"RIGHT",5,0) end
+  end
+  if db.barShowColored==false then barFrame.readout:SetTextColor(1,1,1)
+  else barFrame.readout:SetTextColor(0.92,0.90,0.84) end
+  local w=nil; local ok,sw=pcall(function() return barFrame.readout:GetStringWidth() end)
+  if ok and type(sw)=="number" then w=B.BarWidth(sw, db.barShowIcon) end
+  if w and math.abs((barFrame:GetWidth() or 0)-w)>0.5 then barFrame:SetWidth(w); if LayoutStrip then LayoutStrip() end end
+end
+function B.RefreshBar() RefreshBarText() end
+IOPEN.RefreshBar = B.RefreshBar
+
+function B.ApplyBarVisibility()
+  if not barFrame then return end
+  if DB().barShow == false then
+    barFrame:Hide()
+  else
+    barFrame:Show()
+    RefreshBarText()
+  end
+  RequestLayout()
+end
+
+local function CursorUI()
+  local cx, cy = GetCursorPosition()
+  local s = UIParent:GetEffectiveScale()
+  return cx / s, cy / s
+end
+local function FrameRect(f)
+  local l, b, w, h = f:GetRect()
+  if not l then return nil end
+  local k = f:GetEffectiveScale()
+    / UIParent:GetEffectiveScale()
+  return { l * k, (l + w) * k, b * k, (b + h) * k }
+end
+
+-- Drag: plain left drag, no modifier (Thaxtin
+-- simpler ruling 2026-12-30, Alt route dropped),
+-- clicks preserved by the drag-moved guard (IDLE
+-- shape). The head (left end) is the strip handle:
+-- plain drag moves the strip as one any distance.
+-- Plain drag on a follower under the break distance
+-- moves the strip; past it the piece breaks loose
+-- and follows the cursor, the strip springs back to
+-- its seat with the gap closed; dragged back under
+-- the rejoin distance it rejoins its slot. On drop a
+-- loose/broken piece snaps flush into the slot
+-- chosen (rearrange) or stays loose where dropped.
+-- Tooltip names both gestures so a middle-piece
+-- break reads as rearrange, not a broken strip drag.
+-- Copied: Bazooka bar-vs-plugin drag split
+-- (Bar.OnDragStart moves bar whole, Plugin.OnDragStart
+-- detachPlugin rearranges, Bazooka.lua:457/1449/924).
+local function DragStart(self)
+  if InCombat() then return end
+  -- Lock bar tick (SOP section 28 Option B): locked
+  -- bar cannot be dragged or broken loose. Clicks and
+  -- menus still work (dragMoved never sets); a plain
+  -- drag on another piece still carries the whole
+  -- strip, lock is per-piece against its own
+  -- drag/break only.
+  if DB().barLocked == true then return end
+  local reg = Registry()
+  RefreshOwnLinks(reg)
+  local chain = ChainOf(reg, "IOPEN")
+  local cx, cy = CursorUI()
+  local left, top = FrameLeftTop(self)
+  local head = EntryById(reg, chain[1])
+  local headLeft, headTop = nil, nil
+  if head and head.frame then
+    headLeft, headTop = FrameLeftTop(head.frame)
+  end
+  drag = {
+    cx = cx, cy = cy, left = left, top = top,
+    headLeft = headLeft, headTop = headTop,
+    chain = chain, inStrip = #chain > 1
+      and DB().barSnap ~= false,
+    -- Head grab carries the strip whole; follower
+    -- grab breaks loose past the break distance.
+    isHead = chain[1] == "IOPEN",
+    prev = ownPrev, next = ownNext,
+    broke = false, moved = false,
+  }
+  self.dragging = true
+  -- Dragged bar raises above the strip (SOP section
+  -- 28): owner layout applies layering (frame.dragging
+  -- raise), requested, never written here if not owner.
+  RequestLayout()
+end
+local function DragUpdate(self)
+  if not drag or not self.dragging then return end
+  if InCombat() then return end
+  local cx, cy = CursorUI()
+  local dx, dy = cx - drag.cx, cy - drag.cy
+  local dist = math.sqrt(dx * dx + dy * dy)
+  if dist > 2 then drag.moved = true end
+  local decision = B.BarDragDecision(dist, drag.broke,
+    drag.inStrip, drag.isHead)
+  local reg = Registry()
+  if decision == "strip" then
+    local head = EntryById(reg, drag.chain[1])
+    if head and head.frame and drag.headLeft then
+      PlaceAt(head.frame, drag.headLeft + dx,
+        drag.headTop + dy)
+      RequestLayout()
+    end
+  elseif decision == "break" and not drag.broke then
+    drag.broke = true
+    -- Remaining strip springs back to its pre-drag seat:
+    -- restore the head to where the drag started (the
+    -- strip had followed the cursor under the break
+    -- distance), detach, gap closes in LayoutStrip.
+    local nodes = Nodes(reg)
+    B.BarStripDetach(nodes, "IOPEN")
+    ApplyNodes(reg, nodes)
+    -- Head-detach pin: remaining piece was anchored to
+    -- us; pin it where it stands or it follows us.
+    PinStaleChainHeads(reg, nodes)
+    local head = EntryById(reg, drag.chain[1])
+    if head and head.frame and drag.headLeft
+        and drag.chain[1] ~= "IOPEN" then
+      PlaceAt(head.frame, drag.headLeft, drag.headTop)
+    end
+    RequestLayout()
+    PlaceAt(self, drag.left + dx, drag.top + dy)
+  elseif decision == "rejoin" then
+    drag.broke = false
+    local nodes = Nodes(reg)
+    if drag.prev then
+      B.BarStripInsert(nodes, "IOPEN", drag.prev, "RIGHT")
+    elseif drag.next then
+      B.BarStripInsert(nodes, "IOPEN", drag.next, "LEFT")
+    end
+    ApplyNodes(reg, nodes)
+    local head = EntryById(reg, drag.chain[1])
+    if head and head.frame and drag.headLeft then
+      PlaceAt(head.frame, drag.headLeft + dx,
+        drag.headTop + dy)
+    end
+    RequestLayout()
+  else -- loose / broken piece follows the cursor
+    PlaceAt(self, drag.left + dx, drag.top + dy)
+  end
+end
+local function DragStop(self)
+  if not drag then return end
+  local wasDrag, broke = drag, drag.broke
+  drag = nil
+  self.dragging = false
+  self.dragMoved = wasDrag.moved
+  local reg = Registry()
+  if InCombat() then
+    -- Combat started mid-drag: arrangement/move locked,
+    -- restore the seat and chain as they were.
+    local nodes = Nodes(reg)
+    B.BarStripDetach(nodes, "IOPEN")
+    if wasDrag.prev then
+      B.BarStripInsert(nodes, "IOPEN", wasDrag.prev, "RIGHT")
+    elseif wasDrag.next then
+      B.BarStripInsert(nodes, "IOPEN", wasDrag.next, "LEFT")
+    end
+    ApplyNodes(reg, nodes)
+    local head = EntryById(reg, wasDrag.chain[1])
+    if head and head.frame and wasDrag.headLeft
+      and wasDrag.chain[1] ~= "IOPEN" then
+      PlaceAt(head.frame, wasDrag.headLeft, wasDrag.headTop)
+    elseif wasDrag.left then
+      PlaceAt(self, wasDrag.left, wasDrag.top)
+    end
+    pendingLayout = true
+    RequestLayout() -- raise ends with the drag
+    return
+  end
+  if wasDrag.inStrip and not broke then
+    -- Combo attach (Thaxtin live 2026-12-30): a plain
+    -- drag moves the strip as one, but dropping the
+    -- whole combo flush against another strip must
+    -- attach it -- this branch used to save and return
+    -- without ever evaluating a seat, so a pair could
+    -- neither attach to the main strip nor separate
+    -- by its head. Seat reads the combo ends: tail
+    -- against a target's left, head against a target's
+    -- right; the chain inserts whole, order kept.
+    -- Head drag only: a follower nudge under the
+    -- break distance springs back, never merges.
+    if wasDrag.isHead
+        and DB().barSnap ~= false then
+      local chain, nodes0 = ChainOf(reg, "IOPEN")
+      local inChain = {}
+      for _, id in ipairs(chain) do inChain[id] = true end
+      local others = {}
+      for _, e in ipairs(reg) do
+        if not inChain[e.id] and EntryShown(e)
+          and e.frame and EntrySnapOn(e) then
+          local r = FrameRect(e.frame)
+          if r then
+            others[#others + 1] = { id = e.id, rect = r }
+          end
+        end
+      end
+      local visible = B.BarStripVisible(nodes0, chain)
+      local headE = visible[1]
+        and EntryById(reg, visible[1])
+      local tailE = visible[#visible]
+        and EntryById(reg, visible[#visible])
+      local targetId, side = nil, nil
+      if tailE and tailE.frame then
+        local id, s = B.BarStripDropSeat(
+          FrameRect(tailE.frame), others)
+        if id and s == "LEFT" then
+          targetId, side = id, s
+        end
+      end
+      if not targetId and headE and headE.frame then
+        local id, s = B.BarStripDropSeat(
+          FrameRect(headE.frame), others)
+        if id and s == "RIGHT" then
+          targetId, side = id, s
+        end
+      end
+      if targetId then
+        local targetEntry = EntryById(reg, targetId)
+        -- Pre-reads before insert/scale/layout move
+        -- the target (ITIME DragStop shape, left-seat
+        -- lesson): flush seat and scale adopt both
+        -- read the standing strip, not the moved one.
+        local targetLeft, targetTop = nil, nil
+        if targetEntry and targetEntry.frame then
+          targetLeft, targetTop =
+            FrameLeftTop(targetEntry.frame)
+        end
+        local tChain = ChainOf(reg, targetId)
+        local tHead = EntryById(reg, tChain[1])
+        local targetScale = tHead and tHead.frame
+          and tHead.frame:GetScale() or nil
+        local nodes = Nodes(reg)
+        if B.BarStripInsertChain(nodes, chain,
+            targetId, side) then
+          ApplyNodes(reg, nodes)
+          if targetScale then
+            ApplyStripScale(barEntry, targetScale)
+          end
+          if side == "LEFT" and targetLeft then
+            -- Combo becomes the head end: layout keeps
+            -- the head's spot, so seat it flush --
+            -- target left minus the combo's visible
+            -- width at the adopted scale.
+            local width = 0
+            for _, id in ipairs(visible) do
+              local e = EntryById(reg, id)
+              if e and e.frame then
+                width = width + e.frame:GetWidth()
+                  * e.frame:GetEffectiveScale()
+                  / UIParent:GetEffectiveScale()
+              end
+            end
+            local chainHead = EntryById(reg, chain[1])
+            if chainHead and chainHead.frame then
+              PlaceAt(chainHead.frame,
+                targetLeft - width, targetTop)
+            end
+          end
+          RequestLayout()
+          SaveAll(reg)
+          return
+        end
+      end
+    end
+    -- Strip moved as one: every piece saves its part.
+    RequestLayout()
+    SaveAll(reg)
+    return
+  end
+  -- Loose or broken piece dropped: snap flush to the
+  -- nearest strip side in catch range, else stay loose.
+  local rect = FrameRect(self)
+  local others = {}
+  for _, e in ipairs(reg) do
+    if e.id ~= "IOPEN" and EntryShown(e) and e.frame
+      and EntrySnapOn(e) then
+      local r = FrameRect(e.frame)
+      if r then others[#others + 1] = { id = e.id, rect = r } end
+    end
+  end
+  local targetId, side = nil, nil
+  if rect and DB().barSnap ~= false then
+    targetId, side = B.BarStripDropSeat(rect, others)
+  end
+  local nodes = Nodes(reg)
+  local targetEntry = targetId
+    and EntryById(reg, targetId) or nil
+  -- Joining a strip adopts its scale (whole strip one
+  -- scale): read the target's scale BEFORE inserting,
+  -- because a LEFT seat makes our bar the head and
+  -- head-scale-as-truth would then push our scale
+  -- onto the strip instead of adopting theirs.
+  local targetScale = targetEntry and targetEntry.frame
+    and targetEntry.frame:GetScale() or nil
+  -- Same pre-read for the flush seat (ITIME Surfaces.lua
+  -- DragStop, desk catch 2026-12-30): ApplyStripScale
+  -- below lays the strip out, anchoring the target
+  -- flush to our dropped spot; flushing against the
+  -- target AFTER that reads its moved edge and puts us
+  -- back exactly where we dropped -- gap and vertical
+  -- offset intact, strip shifted to the piece instead
+  -- of the piece snapping to the strip. A RIGHT seat
+  -- never showed it: layout anchors us flush to the
+  -- unmoved target. Left attach read broken live
+  -- while right attach worked (Thaxtin 2026-12-30).
+  local targetLeft, targetTop = nil, nil
+  if targetEntry and targetEntry.frame then
+    targetLeft, targetTop =
+      FrameLeftTop(targetEntry.frame)
+  end
+  if targetId and B.BarStripInsert(nodes, "IOPEN",
+      targetId, side) then
+    ApplyNodes(reg, nodes)
+    local chain = ChainOf(reg, "IOPEN")
+    if targetScale then
+      ApplyStripScale(barEntry, targetScale)
+    end
+    if side == "LEFT" then
+      PlaceFlushLeftOf(targetEntry,
+        targetLeft, targetTop)
+    end
+    RequestLayout()
+  else
+    B.BarStripDetach(nodes, "IOPEN")
+    ApplyNodes(reg, nodes)
+    PinStaleChainHeads(reg, nodes)
+    RequestLayout()
+    -- Deliberate loose drop clears any pending saved
+    -- claim explicitly (snap on): SaveOwn preserves a
+    -- claim whose neighbour is absent/snap-off against
+    -- passive saves, and a piece the player just placed
+    -- loose must not reseat when that neighbour returns.
+    -- Snap off keeps the remembered slot for snap-on.
+    if DB().barSnap ~= false then
+      local db = DB()
+      db.barPrev, db.barNext = nil, nil
+      db.barSlotPrev, db.barSlotNext = nil, nil
+    end
+  end
+  -- Atomic: neighbours' saved claims update with ours,
+  -- or reload resurrects the pre-drop chain.
+  SaveAll(reg)
+end
+
+-- First placement: saved spot, else default top centre
+-- below a Titan top bar (IDLE default); arrangement
+-- restore / pre-snap then decides the final seat.
+local function PlaceOwn()
+  local db = DB()
+  barFrame:ClearAllPoints()
+  if db.barPoint and db.barX then
+    barFrame:SetPoint(db.barPoint, UIParent,
+      db.barRelPoint, db.barX, db.barY)
+  else
+    barFrame:SetPoint("TOP", UIParent, "TOP", 0, -28)
+  end
+end
+
+-- Seat ourselves from saved arrangement, or pre-snap
+-- onto the strip end on first run. Neighbours not yet
+-- registered (load order) are picked up by the watcher.
+-- `gate` is true (forced: init, Snap tick on, reset)
+-- or the watcher's known-id set: the watcher seats us
+-- only when our remembered neighbour newly registers.
+-- Ungated, every signature change reseated a piece a
+-- peer had just deliberately detached -- the strip
+-- reformed under the player's hand within a watcher
+-- tick, and seven desk copies doing it tore the strip
+-- apart live (mechanism audit 2026-12-30).
+local function SeatOwn(gate)
+  RefreshOwnLinks(Registry())
+  if ownPrev and ownNext then return true end
+  local db = DB()
+  if db.barSnap == false then return true end -- never joins
+  local reg = Registry()
+  local nodes = Nodes(reg)
+  -- One-side seat: a peer may have seated beside us
+  -- (or we hold one live link) while the other side's
+  -- saved claim was still pending its neighbour.
+  -- Returning settled on any live link orphaned that
+  -- claim for good (placement audit 2026-12-30).
+  local wantPrev = ownPrev == nil
+    and (db.barPrev or db.barSlotPrev) or nil
+  local wantNext = ownNext == nil
+    and (db.barNext or db.barSlotNext) or nil
+  if wantPrev and wantPrev == ownNext then
+    wantPrev = nil
+  end
+  if wantNext and wantNext == ownPrev then
+    wantNext = nil
+  end
+  if not wantPrev and not wantNext
+      and (ownPrev or ownNext) then
+    return true -- seated, no pending side
+  end
+  if gate ~= true then
+    local present = {}
+    for _, e in ipairs(reg) do present[e.id] = true end
+    if not B.BarSeatGate(wantPrev, wantNext,
+        type(gate) == "table" and gate or {}, present,
+        false) then
+      -- Neighbour standing and known: the detach was
+      -- deliberate, stay loose. Neighbour absent: still
+      -- pending its registration.
+      if (wantPrev and present[wantPrev])
+        or (wantNext and present[wantNext])
+        or not (wantPrev or wantNext) then
+        return true
+      end
+      return false
+    end
+  end
+  if (db.barArranged and not db.barLoose)
+    or wantPrev or wantNext then
+    if wantPrev and EntryById(reg, wantPrev)
+      and EntrySnapOn(EntryById(reg, wantPrev)) then
+      -- Follower restore: layout anchors us flush to
+      -- prev; strip scale is the head's, adopt it
+      -- instead of pushing our saved scale strip-wide.
+      local chain0 = ChainOf(reg, wantPrev)
+      local head0 = EntryById(reg, chain0[1])
+      local headScale = head0 and head0.frame
+        and head0.frame:GetScale() or nil
+      B.BarStripInsert(nodes, "IOPEN", wantPrev, "RIGHT")
+      ApplyNodes(reg, nodes)
+      if headScale then
+        ApplyStripScale(barEntry, headScale)
+      end
+      RequestLayout()
+      SaveOwn()
+      return true
+    elseif wantNext and EntryById(reg, wantNext)
+      and EntrySnapOn(EntryById(reg, wantNext)) then
+      local nextEntry = EntryById(reg, wantNext)
+      local nextScale = nextEntry.frame
+        and nextEntry.frame:GetScale() or nil
+      B.BarStripInsert(nodes, "IOPEN", wantNext, "LEFT")
+      ApplyNodes(reg, nodes)
+      if ownPrev == nil
+          and (db.barLoose or not db.barPoint) then
+        -- Rejoining a standing strip (Snap back on) or
+        -- no saved spot: flush against the neighbour,
+        -- never drag the standing strip to our spot.
+        PlaceFlushLeftOf(nextEntry)
+      end
+      -- Reload head restore (barLoose false, saved
+      -- point standing): PlaceOwn already put us at
+      -- the strip's saved spot -- keep it. Flush-left
+      -- here seated us against the follower's stale
+      -- pre-seat spot when the follower registered
+      -- first, jumping the strip and overwriting the
+      -- saved point with the jumped spot (placement
+      -- audit 2026-12-30). Layout pulls the follower
+      -- flush to us instead.
+      if nextScale and db.barLoose then
+        ApplyStripScale(barEntry, nextScale)
+      end
+      RequestLayout()
+      SaveOwn()
+      return true
+    elseif wantPrev or wantNext then
+      -- Old spot remembered but neighbour not standing:
+      -- watcher seats us when it registers; if a strip
+      -- stands without it, the end is the fallback only
+      -- on the Snap tick turning back on (SetBarSnap).
+      return false
+    end
+  elseif not db.barArranged then
+    if B.BarStripAppendEnd(nodes, "IOPEN") then
+      ApplyNodes(reg, nodes)
+      local chain = ChainOf(reg, "IOPEN")
+      local head = EntryById(reg, chain[1])
+      if head and head.frame then
+        ApplyStripScale(barEntry, head.frame:GetScale())
+      end
+      RequestLayout()
+      SaveChain(reg, chain)
+      SaveOwn()
+      return true
+    end
+    return false -- alone for now; a later bar joins us,
+    -- or the watcher seats us when a strip appears
+  end
+  return true -- deliberately loose
+end
+
+local barInitialized = false
+local function CreateBar()
+  if barInitialized then
+    B.ApplyBarVisibility()
+    return
+  end
+  if barFrame then
+    -- Partial init retry (gone-after-reload): frame
+    -- stands but seat/visibility/layout never landed;
+    -- finish them instead of assuming initialized.
+    RefreshBarText()
+    B.ApplyBarVisibility()
+    SeatOwn(true)
+    RequestLayout()
+    barInitialized = true
+    return
+  end
+  local db = B.NormalizeBarState(DB())
+  barFrame = CreateFrame("Button", "IOPENBar",
+    UIParent, "BackdropTemplate")
+  barFrame:SetSize(110, B.BAR_H)
+  barFrame:SetFrameStrata("HIGH")
+  barFrame:SetClampedToScreen(true)
+  barFrame:SetMovable(true)
+  barFrame:EnableMouse(true)
+  barFrame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  barFrame:RegisterForDrag("LeftButton")
+  barFrame:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+  })
+  barFrame:SetBackdropColor(0.23, 0.06, 0.05, 1)
+  barFrame:SetBackdropBorderColor(0.85, 0.65, 0.25, 1)
+
+  local icon = barFrame:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(16, 16)
+  icon:SetPoint("LEFT", 6, 0)
+  icon:SetTexture(MINIMAP_ICON)
+  local readout = barFrame:CreateFontString(nil,
+    "OVERLAY", "GameFontNormal")
+  readout:SetPoint("LEFT", icon, "RIGHT", 5, 0)
+  readout:SetJustifyH("LEFT")
+  readout:SetTextColor(0.92, 0.90, 0.84)
+  barFrame.icon = icon
+  barFrame.readout = readout
+  local hi = barFrame:CreateTexture()
+  hi:SetAllPoints(barFrame)
+  hi:SetColorTexture(1, 0.85, 0.4, 0.16)
+  barFrame:SetHighlightTexture(hi)
+  local pu = barFrame:CreateTexture()
+  pu:SetAllPoints(barFrame)
+  pu:SetColorTexture(0, 0, 0, 0.28)
+  barFrame:SetPushedTexture(pu)
+
+  barFrame:SetScript("OnDragStart", DragStart)
+  barFrame:SetScript("OnDragStop", DragStop)
+  barFrame:SetScript("OnClick", function(self, button)
+    if self.dragMoved then self.dragMoved = false return end
+    if button == "RightButton" then
+      if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+      if true then
+        -- SOP 28: all three menus read the same
+        -- (title + same choices incl. Show bar, Snap
+        -- and display block; no Titan-only placement).
+        ToggleModifierMenu(barFrame)
+      end
+    else
+      ToggleWindow()
+    end
+  end)
+  barFrame:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("|cffffd200IOPEN "..HeaderVersion().."|r")
+    GameTooltip:AddLine(CountsLine())
+    GameTooltip:AddLine("|cffb3b3b3Left click: toggle panel|r")
+    GameTooltip:AddLine("|cffb3b3b3Drag left end: move strip|r")
+    GameTooltip:AddLine("|cffb3b3b3Drag a bar away: break loose|r")
+    GameTooltip:AddLine("|cffb3b3b3Right click: Options|r")
+    GameTooltip:Show()
+  end)
+
+  -- Sign into the shared registry (replace a stale own
+  -- entry if one somehow stands).
+  local reg = Registry()
+  for i = #reg, 1, -1 do
+    if reg[i].id == "IOPEN" then table.remove(reg, i) end
+  end
+  ownPrev, ownNext = nil, nil
+  barEntry = {
+    id = "IOPEN", frame = barFrame,
+    shown = function() return DB().barShow ~= false end,
+    snap = function() return DB().barSnap ~= false end,
+    save = function() SaveOwn() end,
+    setScale = function(_, scale)
+      barFrame:SetScale(B.ClampBarScale(scale))
+      DB().barScale = B.ClampBarScale(scale)
+    end,
+    -- Option B callbacks: the elected owner seats
+    -- pending pieces and is called for every layout.
+    seat = function(gate) return SeatOwn(gate) end,
+    layout = function() LayoutStrip() end,
+  }
+  reg[#reg + 1] = barEntry
+
+  barFrame:SetScale(B.ClampBarScale(db.barScale))
+  PlaceOwn()
+  if db.barSnap == false then
+    local nodes = Nodes(reg)
+    B.BarStripDetach(nodes, "IOPEN")
+    ApplyNodes(reg, nodes)
+  end
+  RefreshBarText()
+  B.ApplyBarVisibility()
+  SeatOwn(true)
+  -- Saved scale applies strip-wide once seated --
+  -- head/loose only. A follower's saved scale may be
+  -- stale (strip rescaled while we were absent);
+  -- pushing it overwrote every peer's saved scale
+  -- before the watcher's head-wins settle could run.
+  -- Follower adopts the head's scale (SeatOwn does
+  -- this on insert; already-seated peers healed us).
+  -- Pending follower (saved prev not yet seated) is
+  -- not the head either: pushing its stale scale onto
+  -- a subchain that seated beside it overwrote peers.
+  if ownPrev == nil and not DB().barPrev then
+    ApplyStripScale(barEntry, DB().barScale)
+  end
+  RequestLayout()
+
+  -- Watcher: role text stays live; registry changes
+  -- (a peer bar registering, hiding, reshowing, scale
+  -- drift) re-lay the strip -- gap closes, reshow slots
+  -- back, pending neighbours seat, one scale strip-wide.
+  local ev = CreateFrame("Frame")
+  ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+  ev:RegisterEvent("PLAYER_LOGOUT")
+  ev:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGOUT" then
+      -- Placement final word (copied IMOB Bar.lua
+      -- PLAYER_LOGOUT, Thaxtin live 2026-12-30): every
+      -- other save rides a deliberate action -- drop,
+      -- seat, snap, scale. A strip moved by a peer head
+      -- drag (legacy copy saving only itself), a width
+      -- change, or a watcher scale heal moves this bar
+      -- with no IDATA save, so reload restored the stale
+      -- point/scale. Save where we actually stand at
+      -- logout/reload, whatever moved us; SaveOwn's
+      -- pending guard keeps the claim and old point if
+      -- layout never seated us.
+      SaveOwn()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+      if pendingLayout then
+        pendingLayout = false
+        B.ApplyBarSnap()
+        ApplyStripScale(barEntry, DB().barScale)
+        RequestLayout()
+      end
+    else
+      RefreshBarText()
+    end
+  end)
+  -- Manager watcher (Option B): runs on the dedicated
+  -- event frame, never the bar frame -- a hidden bar's
+  -- OnUpdate stops, and a hidden owner still owns.
+  -- Only the elected owner manages: on a registry
+  -- signature change it seats pending pieces (each
+  -- entry's seat callback, gate = ids known before the
+  -- change), settles scale drift head-wins per chain,
+  -- and lays out once. Non-owners only track the
+  -- signature/owner so takeover is instant: owner
+  -- entry leaves -> next in order manages from that
+  -- tick. Watcher never re-seats/re-lays mid-drag --
+  -- ours or a peer's (frame.dragging, IDLE/IMOB shape):
+  -- a signature change during a drag fights the
+  -- cursor; it runs next tick after drop (lastSig and
+  -- knownIds untouched while any piece is dragged).
+  local acc, lastSig, knownIds = 0, nil, {}
+  local lastSnap = {}
+  local lastOwner = B.BarStripOwnerId(Registry())
+  local function ManageStrip(r, gate)
+    for _, e in ipairs(r) do
+      if type(e.seat) == "function" then
+        pcall(e.seat, gate)
+      elseif e.id == "IOPEN" then
+        SeatOwn(gate)
+      end
+      -- Legacy entry without seat: seats itself from
+      -- its own watcher (transition only).
+    end
+    -- One scale strip-wide: head scale wins drift.
+    local nodes = Nodes(r)
+    for _, chain in ipairs(B.BarStripChains(nodes)) do
+      if #chain > 1 then
+        local head = EntryById(r, chain[1])
+        if head and head.frame then
+          local hs = head.frame:GetScale()
+          for _, id in ipairs(chain) do
+            local e = EntryById(r, id)
+            if e and e.frame and math.abs(
+                e.frame:GetScale() - hs) > 0.001 then
+              ApplyStripScale(head, hs)
+              break
+            end
+          end
+        end
+      end
+    end
+    LayoutStrip()
+  end
+  barFrame:SetScript("OnUpdate", function(self)
+    if self.dragging then DragUpdate(self) end
+  end)
+  ev:SetScript("OnUpdate", function(_, elapsed)
+    if barFrame.dragging then return end
+    acc = acc + (elapsed or 0)
+    if acc < 0.25 then return end
+    acc = 0
+    RefreshBarText()
+    local r = Registry()
+    for _, e in ipairs(r) do
+      if e.frame and e.frame.dragging then return end
+    end
+    local parts = {}
+    for _, e in ipairs(r) do
+      parts[#parts + 1] = tostring(e.id)
+        .. (EntryShown(e) and ":1" or ":0")
+        .. ":" .. tostring(e.frame
+          and type(e.frame.stripAnchor) == "table"
+          and e.frame.stripAnchor.id or nil)
+        .. ":" .. tostring(e.frame
+          and e.frame.stripSide or nil)
+        .. ":" .. (EntrySnapOn(e) and "1" or "0")
+        .. ":" .. string.format("%.3f",
+          e.frame and e.frame:GetScale() or 1)
+    end
+    local sig = table.concat(parts, "|")
+    local owner = B.BarStripOwnerId(r)
+    if sig ~= lastSig or owner ~= lastOwner then
+      -- First tick included (reload race, Thaxtin live
+      -- 2026-12-30, IGOLD identical fix): every bar
+      -- inits inside the 0.25s watcher window, so a
+      -- peer that registered after us is already
+      -- standing at our first tick. Skipping that tick
+      -- marked it known and the pending saved claim
+      -- never seated -- strip position lost on reload.
+      -- Gate is the empty known set then, so
+      -- BarSeatGate seats pending claims; a deliberate
+      -- detach before first tick already cleared its
+      -- claim in SaveOwn.
+      -- Combat: do not consume the signature/known set
+      -- (copied IMOB Bar.lua watcher). A neighbour
+      -- registering, flipping Snap on, or owner changing
+      -- during combat was swallowed for good -- pending
+      -- saved seat never retried after regen, placement
+      -- lost. Next tick after combat retries same gate.
+      if InCombat() then return end
+      local nowSnap = {}
+      for _, e in ipairs(r) do
+        nowSnap[e.id] = EntrySnapOn(e)
+      end
+      local gate = B.BarWatcherGate(knownIds, lastSnap,
+        nowSnap)
+      lastSig, lastOwner = sig, owner
+      if owner == "IOPEN" then
+        ManageStrip(r, gate)
+      else
+        -- Non-owner: seat only our own pending saved
+        -- claim; layout stays the owner's write,
+        -- pre-snap stays the owner's call.
+        local db = DB()
+        if db.barPrev or db.barNext
+            or db.barSlotPrev or db.barSlotNext then
+          SeatOwn(gate)
+        end
+      end
+      knownIds = {}
+      for _, e in ipairs(r) do knownIds[e.id] = true end
+      lastSnap = nowSnap
+    end
+  end)
+  barInitialized = true
+end
+
+-- Snap tick (Thaxtin amendment): OFF detaches the bar
+-- (strip closes the gap), it drags loose alone and never
+-- snaps; the old slot is remembered. ON re-snaps into
+-- the old spot when its neighbour stands, else onto the
+-- strip end. Combat defers the rearrangement.
+function B.ApplyBarSnap()
+  if not barEntry then return end
+  if InCombat() then pendingLayout = true return end
+  local db = DB()
+  local reg = Registry()
+  if db.barSnap == false then
+    RefreshOwnLinks(reg)
+    if ownPrev or ownNext then
+      db.barSlotPrev, db.barSlotNext =
+        ownPrev, ownNext
+    end
+    local nodes = Nodes(reg)
+    B.BarStripDetach(nodes, "IOPEN")
+    ApplyNodes(reg, nodes)
+    PinStaleChainHeads(reg, nodes)
+    RequestLayout()
+    SaveAll(reg)
+  else
+    if not SeatOwn(true) then
+      -- Old neighbour absent: strip end fallback, only
+      -- from loose -- append-end would tear a one-side
+      -- seated piece off its standing link.
+      RefreshOwnLinks(reg)
+      local nodes = Nodes(reg)
+      if ownPrev == nil and ownNext == nil
+          and B.BarStripAppendEnd(nodes, "IOPEN") then
+        ApplyNodes(reg, nodes)
+        local chain = ChainOf(reg, "IOPEN")
+        local head = EntryById(reg, chain[1])
+        if head and head.frame then
+          ApplyStripScale(barEntry, head.frame:GetScale())
+        end
+        RequestLayout()
+      end
+    end
+    SaveAll(reg)
+  end
+end
+
+-- Scale entry point (panel slider): whole strip when
+-- snapped, alone when loose; combat locked.
+function B.SetBarScale(scale)
+  scale = B.ClampBarScale(scale)
+  DB().barScale = scale
+  if barEntry and InCombat() then
+    pendingLayout = true
+  elseif barEntry then
+    ApplyStripScale(barEntry, scale)
+    local reg = Registry()
+    SaveChain(reg, ChainOf(reg, "IOPEN"))
+    SaveOwn()
+  end
+  if IOPEN.RefreshPanel then IOPEN.RefreshPanel() end
+end
+
+-- Factory RESET: fresh defaults (shown, scale 1, never
+-- arranged) re-seat without a reload.
+function B.ResetBarAfterFactoryReset()
+  if not barFrame then return end
+  local reg = Registry()
+  local nodes = Nodes(reg)
+  B.BarStripDetach(nodes, "IOPEN")
+  ApplyNodes(reg, nodes)
+  barFrame:SetScale(1)
+  PlaceOwn()
+  RefreshBarText()
+  B.ApplyBarVisibility()
+  SeatOwn(true)
+  RequestLayout()
+  SaveAll(reg)
+end
+
+IOPEN.CreateBar = CreateBar
+IOPEN.ApplyBarSnap = B.ApplyBarSnap
+IOPEN.RefreshBarVisibility = B.ApplyBarVisibility
+function IOPEN.BarShown() return DB().barShow end
+function IOPEN.SetBarShown(v) DB().barShow = v and true or false; B.ApplyBarVisibility() end
+function IOPEN.BarDisplay(key) return DB()[key] ~= false end
+function IOPEN.SetBarDisplay(key) local d=DB(); d[key] = not (d[key] ~= false); B.RefreshBar() end
+function IOPEN.BarLocked() return DB().barLocked == true end
+function IOPEN.SetBarLocked() DB().barLocked = DB().barLocked ~= true end
+function IOPEN.BarSnapOn() return DB().barSnap end
+
+--------------------------------------------------------------------------
 -- Events
 --------------------------------------------------------------------------
 local events = CreateFrame("Frame")
@@ -2554,6 +4781,7 @@ events:SetScript("OnEvent", function(self, event)
 	if event == "PLAYER_LOGIN" then
 		RefreshSkills()
 		CreateMinimapButton()
+		CreateBar()
 		-- The Titan/LDB registration lives in IOPEN_Titan.lua
 		-- (v0.3.6); the call stays here, at PLAYER_LOGIN, so the
 		-- timing is exactly as shipped -- guarded, so a build
@@ -2582,6 +4810,7 @@ events:SetScript("OnEvent", function(self, event)
 		if window and window:IsShown() then RefreshWindow() end
 	elseif event == "BAG_UPDATE_DELAYED" then
 		if IOPEN.RefreshTitanText then IOPEN.RefreshTitanText() end
+		IOPEN.RefreshBar()
 		if window and window:IsShown() then RefreshWindow() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if pendingRefresh and window and window:IsShown() then RefreshWindow() end
