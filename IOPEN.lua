@@ -37,7 +37,7 @@
 -- so a click can never hit the wrong item.
 local ADDON, IOPEN = ...
 
-IOPEN.VERSION = "1.4.0-T"
+IOPEN.VERSION = "1.4.0"
 -- Test-build tell (SOP §27, copied IRS IsTestBuild shape):
 -- publish identity (no -T, no T prefix) goes dark.
 function IOPEN.IsTestBuild()
@@ -2532,7 +2532,7 @@ local function ArmOverlayButton(button, bag, slot, itemID, action)
 		end
 		button:SetAttribute("target-bag", bag)
 		button:SetAttribute("target-slot", slot)
-		button:SetAttribute("spell", action.spell)
+		button:SetAttribute("spell", SpellName(action.spell) or action.spell)
 		button:SetAttribute(typeAttribute, "spell")
 	elseif action.kind == "key" then
 		button:SetAttribute("target-bag", bag)
